@@ -36,39 +36,40 @@ export function LoginPage() {
   }
 
   return (
-    <div className="grid min-h-screen place-items-center bg-canvas px-4 py-12 relative overflow-hidden">
-      {/* Background ambient lighting */}
-      <div className="pointer-events-none absolute -top-40 -left-40 h-96 w-96 rounded-full bg-teal/10 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-40 -right-40 h-96 w-96 rounded-full bg-like/10 blur-3xl" />
+    <div className="grid min-h-screen place-items-center px-4 py-12 relative overflow-hidden">
+      {/* Background ambient purple lighting flares */}
+      <div className="pointer-events-none absolute -top-40 -left-40 h-[500px] w-[500px] rounded-full bg-[#5B4EFF]/20 blur-[120px]" />
+      <div className="pointer-events-none absolute -bottom-40 -right-40 h-[500px] w-[500px] rounded-full bg-purple-500/20 blur-[120px]" />
+      <div className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-[400px] w-[400px] rounded-full bg-indigo-400/15 blur-[100px]" />
 
       <form 
         onSubmit={onSubmit} 
-        className="w-full max-w-md rounded-3xl border border-line/80 glass-panel p-8 shadow-elevated transition-all duration-300 sm:p-10 relative z-10"
+        className="w-full max-w-md rounded-[2.5rem] glass-card p-8 shadow-2xl transition-all duration-300 sm:p-10 relative z-10 border border-white/90 bg-white/75 backdrop-blur-2xl"
       >
-        <div className="flex items-center gap-3 mb-4">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-ink text-panel shadow-sm">
-            <Sparkles size={20} className="text-teal-soft" />
+        <div className="flex items-center gap-3.5 mb-6">
+          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-[#6C5CE7] to-[#5B4EFF] text-white shadow-[0_6px_18px_rgba(91,78,255,0.4)]">
+            <Sparkles size={22} className="text-white animate-pulse" />
           </div>
           <div>
-            <div className="eyebrow text-[0.68rem] tracking-wider">Preference Archive</div>
-            <div className="text-xs font-bold text-teal">个人偏好处理平台</div>
+            <div className="text-[0.65rem] font-bold uppercase tracking-widest text-[#5B4EFF]">PREFERENCE ARCHIVE</div>
+            <div className="text-sm font-extrabold text-slate-900">偏好处理平台</div>
           </div>
         </div>
 
-        <h1 className="page-heading text-2xl font-extrabold text-ink">
+        <h1 className="page-heading text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight">
           {mode === 'setup' ? '初始化管理员账户' : '登录访问平台'}
         </h1>
-        <p className="mt-2 text-xs leading-relaxed text-muted">
+        <p className="mt-2 text-xs leading-relaxed text-slate-600 font-medium">
           用于局域网内的偏好沉淀、沉浸式打标与 AI 模型推荐服务。
         </p>
 
-        <div className="mt-6 space-y-4">
-          <label className="block text-xs font-semibold text-ink">
-            <span className="mb-1.5 flex items-center gap-1.5 text-muted">
-              <UserIcon size={14} className="text-teal" /> 用户名
+        <div className="mt-8 space-y-4">
+          <label className="block text-xs font-bold text-slate-800">
+            <span className="mb-2 flex items-center gap-1.5 text-slate-600">
+              <UserIcon size={14} className="text-[#5B4EFF]" /> 用户名
             </span>
             <input
-              className="min-h-12 w-full rounded-xl border border-line/80 bg-canvas px-4 py-3 text-sm text-ink outline-none transition-all placeholder:text-muted/60 focus:border-teal focus:ring-2 focus:ring-teal/20"
+              className="min-h-12 w-full rounded-2xl border border-white/90 bg-white/80 px-4 py-3 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-[#5B4EFF] focus:bg-white focus:ring-4 focus:ring-[#5B4EFF]/15 font-medium shadow-xs"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               autoComplete="username"
@@ -76,13 +77,13 @@ export function LoginPage() {
             />
           </label>
 
-          <label className="block text-xs font-semibold text-ink">
-            <span className="mb-1.5 flex items-center gap-1.5 text-muted">
-              <Lock size={14} className="text-teal" /> 密 码 {mode === 'setup' && '(最少 12 位)'}
+          <label className="block text-xs font-bold text-slate-800">
+            <span className="mb-2 flex items-center gap-1.5 text-slate-600">
+              <Lock size={14} className="text-[#5B4EFF]" /> 密 码 {mode === 'setup' && '(最少 12 位)'}
             </span>
             <input
               type="password"
-              className="min-h-12 w-full rounded-xl border border-line/80 bg-canvas px-4 py-3 text-sm text-ink outline-none transition-all placeholder:text-muted/60 focus:border-teal focus:ring-2 focus:ring-teal/20"
+              className="min-h-12 w-full rounded-2xl border border-white/90 bg-white/80 px-4 py-3 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-[#5B4EFF] focus:bg-white focus:ring-4 focus:ring-[#5B4EFF]/15 font-medium shadow-xs"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               autoComplete={mode === 'setup' ? 'new-password' : 'current-password'}
@@ -93,7 +94,7 @@ export function LoginPage() {
         </div>
 
         {error ? (
-          <p role="alert" className="mt-4 rounded-xl border border-like/20 bg-like-soft p-3 text-xs font-semibold text-like">
+          <p role="alert" className="mt-4 rounded-2xl border border-rose-200 bg-rose-500/10 p-3.5 text-xs font-bold text-rose-600">
             {error}
           </p>
         ) : null}
@@ -101,15 +102,15 @@ export function LoginPage() {
         <button
           type="submit"
           disabled={submitting}
-          className="primary-button mt-6 w-full inline-flex items-center justify-center gap-2 text-sm font-semibold disabled:opacity-60 cursor-pointer"
+          className="primary-button mt-7 w-full inline-flex items-center justify-center gap-2.5 text-sm font-bold disabled:opacity-60 cursor-pointer rounded-full py-3.5"
         >
           <span>{submitting ? '提交验证中...' : mode === 'setup' ? '完成初始化并登录' : '立即登录'}</span>
-          {!submitting && <ArrowRight size={16} />}
+          {!submitting && <ArrowRight size={18} />}
         </button>
 
         <button
           type="button"
-          className="mt-4 w-full text-center text-xs font-semibold text-muted hover:text-teal transition-colors cursor-pointer"
+          className="mt-5 w-full text-center text-xs font-bold text-slate-600 hover:text-[#5B4EFF] transition-colors cursor-pointer"
           onClick={() => setMode((current) => (current === 'login' ? 'setup' : 'login'))}
         >
           {mode === 'login' ? '首次使用？点击初始化管理员' : '已有初始化账户？返回常规登录'}
@@ -118,4 +119,5 @@ export function LoginPage() {
     </div>
   )
 }
+
 

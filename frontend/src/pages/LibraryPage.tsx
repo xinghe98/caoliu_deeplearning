@@ -9,8 +9,8 @@ import type { ContentRead } from '../api/types'
 const PAGE_SIZE = 24
 
 function labelText(item: ContentRead) {
-  if (item.current_label === 1) return item.is_watched ? '喜欢 · 已看过' : '喜欢'
-  if (item.current_label === 0) return item.is_watched ? '不喜欢 · 已看过' : '不喜欢'
+  if (item.current_label === 1) return item.is_watched ? '喜欢 · 已看' : '喜欢'
+  if (item.current_label === 0) return item.is_watched ? '不喜欢 · 已看' : '不喜欢'
   if (item.is_watched) return '已看过'
   return '未标注'
 }
@@ -104,17 +104,17 @@ export function LibraryPage() {
 
   return (
     <div className="space-y-7 pb-16">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line/80 pb-5">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/60 pb-5">
         <div>
-          <div className="eyebrow flex items-center gap-1.5">
-            <Layers size={12} className="text-teal" />
+          <div className="eyebrow flex items-center gap-1.5 text-[#5B4EFF]">
+            <Layers size={13} className="text-[#5B4EFF]" />
             RESOURCE ARCHIVE
           </div>
-          <h1 className="page-heading mt-1 text-3xl font-extrabold text-ink">内容库</h1>
-          <p className="mt-1.5 text-sm text-muted">全量归档资源检索 · 人工标签与预测分筛选</p>
+          <h1 className="page-heading mt-1 text-3xl md:text-4xl font-extrabold text-slate-900">内容库</h1>
+          <p className="mt-1.5 text-sm text-slate-600 font-medium">全量归档资源检索 · 人工标签与预测分筛选</p>
         </div>
 
-        <div className="flex flex-wrap gap-1 rounded-2xl border border-line/80 bg-canvas/80 p-1.5 shadow-xs">
+        <div className="flex flex-wrap gap-1.5 rounded-full border border-white/90 bg-white/70 backdrop-blur-2xl p-1.5 shadow-sm">
           {[
             ['all', '全部'],
             ['1', '喜欢'],
@@ -127,8 +127,10 @@ export function LibraryPage() {
               type="button"
               onClick={() => setLabel(value as typeof label)}
               className={[
-                'min-h-9 rounded-xl px-4 py-1.5 text-xs font-semibold transition-all duration-150 cursor-pointer',
-                label === value ? 'bg-panel text-ink shadow-sm font-bold' : 'text-muted hover:text-ink hover:bg-canvas',
+                'min-h-9 rounded-full px-4 py-1.5 text-xs font-bold transition-all duration-200 cursor-pointer',
+                label === value 
+                  ? 'bg-[#5B4EFF] text-white shadow-[0_4px_14px_rgba(91,78,255,0.38)]' 
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/80',
               ].join(' ')}
             >
               {text}
@@ -139,19 +141,19 @@ export function LibraryPage() {
 
       <div className="relative">
         <span className="sr-only">搜索标题</span>
-        <Search size={18} className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-muted/70" />
+        <Search size={18} className="pointer-events-none absolute top-1/2 left-4.5 -translate-y-1/2 text-slate-400" />
         <input
           type="search"
           value={searchInput}
           onChange={(event) => setSearchInput(event.target.value)}
-          placeholder="搜索标题资源 (按回车或输入关键词检索)..."
-          className="min-h-12 w-full rounded-2xl border border-line/80 bg-panel py-3 pr-10 pl-11 text-sm text-ink outline-none shadow-subtle transition-all placeholder:text-muted/60 focus:border-teal focus:ring-2 focus:ring-teal/20"
+          placeholder="搜索标题资源 (输入关键词检索)..."
+          className="min-h-13 w-full rounded-full border border-white/90 bg-white/80 backdrop-blur-2xl py-3.5 pr-10 pl-12 text-sm font-semibold text-slate-900 outline-none shadow-sm transition-all placeholder:text-slate-400 focus:border-[#5B4EFF] focus:bg-white focus:ring-4 focus:ring-[#5B4EFF]/15"
         />
         {searchInput && (
           <button
             type="button"
             onClick={() => setSearchInput('')}
-            className="absolute top-1/2 right-3.5 -translate-y-1/2 text-muted hover:text-ink p-1 rounded-full hover:bg-canvas"
+            className="absolute top-1/2 right-4 -translate-y-1/2 text-slate-400 hover:text-slate-900 p-1 rounded-full hover:bg-white"
           >
             <X size={16} />
           </button>
@@ -159,26 +161,26 @@ export function LibraryPage() {
       </div>
 
       {remaining > 0 || (total > 0 && scored < total) ? (
-        <div className="rounded-2xl border border-line/80 bg-panel p-4 shadow-subtle">
-          <div className="flex items-center justify-between gap-3 text-xs font-medium text-muted">
+        <div className="rounded-3xl border border-white/90 bg-white/70 backdrop-blur-2xl p-5 shadow-xs">
+          <div className="flex items-center justify-between gap-3 text-xs font-bold text-slate-600">
             <span>模型批量预测打分进度 ({scored}/{total}{remaining > 0 ? `，剩余 ${remaining} 条` : ''})</span>
-            <span className="tabular-nums font-bold text-teal">{pct}%</span>
+            <span className="tabular-nums font-extrabold text-[#5B4EFF] text-sm">{pct}%</span>
           </div>
-          <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-canvas border border-line/40">
-            <div className="h-full rounded-full bg-teal transition-all duration-300" style={{ width: `${pct}%` }} />
+          <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-slate-200/60 border border-white/40">
+            <div className="h-full rounded-full bg-gradient-to-r from-[#6C5CE7] to-[#5B4EFF] transition-all duration-300 shadow-[0_0_12px_rgba(91,78,255,0.4)]" style={{ width: `${pct}%` }} />
           </div>
         </div>
       ) : null}
 
       {query.isLoading ? <LibrarySkeleton /> : null}
       {query.isError ? (
-        <p role="alert" className="rounded-2xl border border-like/20 bg-like-soft p-5 text-sm font-semibold text-like">
+        <p role="alert" className="rounded-3xl border border-rose-200 bg-rose-500/10 p-6 text-sm font-bold text-rose-600 backdrop-blur-xl">
           内容库无法加载，请重试。
         </p>
       ) : null}
 
       {!query.isLoading ? (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 xl:grid-cols-5">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-6 lg:grid-cols-4 xl:grid-cols-5">
           {items.map((item) => {
             const cover = item.media[0]
             return (
@@ -187,50 +189,50 @@ export function LibraryPage() {
                 to={`/library/${item.id}`}
                 target="_blank"
                 rel="noreferrer"
-                className="content-card group block cursor-pointer overflow-hidden rounded-2xl"
+                className="glass-card group block cursor-pointer overflow-hidden rounded-3xl"
               >
-                <div className="aspect-[4/3] overflow-hidden bg-slate-950/90 relative">
+                <div className="aspect-[4/3] overflow-hidden bg-[#0D0C1D] relative">
                   {cover ? (
                     <AuthImage 
                       contentId={item.id} 
                       mediaId={cover.id} 
                       lazy 
-                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" 
+                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110" 
                     />
                   ) : (
-                    <div className="grid h-full place-items-center text-xs text-muted/50">
-                      <ImageIcon size={24} />
+                    <div className="grid h-full place-items-center text-xs text-slate-500">
+                      <ImageIcon size={28} />
                     </div>
                   )}
 
-                  <div className="absolute top-2.5 right-2.5 rounded-full bg-slate-900/80 backdrop-blur-md px-2.5 py-0.5 text-[0.7rem] font-bold text-white shadow-xs border border-white/10">
+                  <div className="absolute top-3 right-3 rounded-full bg-black/65 backdrop-blur-xl border border-white/20 px-3 py-0.5 text-[0.72rem] font-extrabold text-white shadow-lg">
                     {scoreText(item)}
                   </div>
                 </div>
 
-                <div className="space-y-1.5 p-3.5">
-                  <h2 className="line-clamp-2 text-xs font-semibold leading-relaxed text-ink group-hover:text-teal transition-colors">
+                <div className="space-y-2 p-4">
+                  <h2 className="line-clamp-2 text-xs font-bold leading-relaxed text-slate-900 group-hover:text-[#5B4EFF] transition-colors">
                     {item.title_clean || '无标题'}
                   </h2>
                   <div className="flex items-center justify-between gap-1 text-[0.72rem]">
-                    <span className={`font-semibold truncate ${
+                    <span className={`font-extrabold truncate ${
                       item.current_label === 1 
-                        ? 'text-like' 
+                        ? 'text-rose-600' 
                         : item.current_label === 0 
-                        ? 'text-dislike' 
+                        ? 'text-slate-800' 
                         : item.is_watched 
-                        ? 'text-teal' 
-                        : 'text-muted'
+                        ? 'text-[#5B4EFF]' 
+                        : 'text-slate-400'
                     }`}>
                       {labelText(item)}
                     </span>
                   </div>
                   {labeledAtText(item.labeled_at) ? (
-                    <p className="truncate text-[0.68rem] text-muted/80">
+                    <p className="truncate text-[0.68rem] font-medium text-slate-500">
                       {labeledAtText(item.labeled_at)}
                     </p>
                   ) : null}
-                  <p className="truncate text-[0.68rem] text-muted/70">
+                  <p className="truncate text-[0.68rem] font-medium text-slate-400">
                     {crawledAtText(item.created_at)}
                   </p>
                 </div>
@@ -242,13 +244,13 @@ export function LibraryPage() {
 
       <div ref={sentinelRef} className="flex h-12 items-center justify-center">
         {query.isFetchingNextPage ? (
-          <span className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-line border-t-teal" />
+          <span className="inline-block h-7 w-7 animate-spin rounded-full border-3 border-[#5B4EFF]/20 border-t-[#5B4EFF]" />
         ) : null}
       </div>
 
       {!query.isLoading && items.length === 0 ? (
-        <div className="mx-auto max-w-md py-20 text-center text-muted">
-          <p className="text-base font-bold text-ink">
+        <div className="mx-auto max-w-md py-20 text-center text-slate-500 font-medium">
+          <p className="text-base font-bold text-slate-900">
             {debouncedSearch ? '无相符的结果' : '暂无符合条件的记录'}
           </p>
           <p className="mt-2 text-xs">
@@ -263,10 +265,10 @@ export function LibraryPage() {
         <button
           type="button"
           aria-label="回到顶部"
-          className="fixed right-6 bottom-8 z-40 grid h-11 w-11 cursor-pointer place-items-center rounded-full border border-line/80 glass-panel text-ink shadow-elevated transition-all duration-200 hover:scale-110 hover:border-teal hover:text-teal"
+          className="fixed right-6 bottom-8 z-40 grid h-12 w-12 cursor-pointer place-items-center rounded-full border border-white/90 bg-white/80 text-slate-900 shadow-2xl backdrop-blur-2xl transition-all duration-200 hover:scale-110 hover:border-[#5B4EFF] hover:text-[#5B4EFF]"
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
         >
-          <ArrowUp size={18} />
+          <ArrowUp size={20} />
         </button>
       ) : null}
     </div>
@@ -275,15 +277,16 @@ export function LibraryPage() {
 
 function LibrarySkeleton() {
   return (
-    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 xl:grid-cols-5" aria-label="正在加载内容库">
+    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-6 lg:grid-cols-4 xl:grid-cols-5" aria-label="正在加载内容库">
       {Array.from({ length: 10 }, (_, index) => (
-        <div key={index} className="animate-pulse space-y-3 rounded-2xl border border-line/60 bg-panel p-3">
-          <div className="aspect-[4/3] rounded-xl bg-line/60" />
-          <div className="h-4 w-4/5 rounded bg-line/60" />
-          <div className="h-3 w-2/5 rounded bg-line/40" />
+        <div key={index} className="animate-pulse space-y-3 rounded-3xl border border-white/80 bg-white/60 p-3.5">
+          <div className="aspect-[4/3] rounded-2xl bg-white/80" />
+          <div className="h-4 w-4/5 rounded-full bg-white/80" />
+          <div className="h-3 w-2/5 rounded-full bg-white/60" />
         </div>
       ))}
     </div>
   )
 }
+
 

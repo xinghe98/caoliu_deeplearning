@@ -38,102 +38,109 @@ export function TrainingPage() {
 
   return (
     <div className="space-y-8 pb-16">
-      <div className="border-b border-line/80 pb-5">
-        <div className="eyebrow flex items-center gap-1.5">
-          <Sparkles size={12} className="text-teal" />
+      <div className="border-b border-white/60 pb-5">
+        <div className="eyebrow flex items-center gap-1.5 text-[#5B4EFF]">
+          <Sparkles size={13} className="text-[#5B4EFF]" />
           TRAINING LIFECYCLE
         </div>
-        <h1 className="page-heading mt-1 text-3xl font-extrabold text-ink">训练生命周期管理</h1>
-        <p className="mt-1.5 text-sm text-muted">包含快照导出、样本打标签状态监测与 GPU 模型包上传导入</p>
+        <h1 className="page-heading mt-1 text-3xl md:text-4xl font-extrabold text-slate-900">训练生命周期管理</h1>
+        <p className="mt-1.5 text-sm text-slate-600 font-medium">包含快照导出、样本打标签状态监测与 GPU 模型包上传导入</p>
       </div>
 
-      <section className="rounded-2xl border border-line/80 bg-panel p-6 shadow-subtle space-y-4">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <div className="text-xs font-semibold text-muted uppercase tracking-wider">标注增量数据进度</div>
-            <div className="mt-1.5 text-3xl font-extrabold text-ink tracking-tight">
-              {s ? `${s.labels_since_last_snapshot}` : '—'} 
-              <span className="text-base font-medium text-muted"> / {s ? s.threshold : '—'} 样本</span>
+      {/* Grid comparing dark contrast card vs glass card matching reference design */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <section className="dark-card p-6 md:p-8 space-y-4 md:col-span-2 flex flex-col justify-between">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <div className="text-xs font-bold text-indigo-300 uppercase tracking-widest">标注增量数据进度</div>
+              <div className="mt-2 text-4xl font-extrabold text-white tracking-tight">
+                {s ? `${s.labels_since_last_snapshot}` : '—'} 
+                <span className="text-base font-semibold text-slate-400"> / {s ? s.threshold : '—'} 样本</span>
+              </div>
             </div>
+            <button
+              type="button"
+              className="primary-button text-xs font-bold inline-flex items-center gap-2 rounded-full px-5 py-2.5 disabled:opacity-50"
+              disabled={createSnapshot.isPending}
+              onClick={() => createSnapshot.mutate()}
+            >
+              <Package size={16} /> 立即生成训练快照
+            </button>
           </div>
-          <button
-            type="button"
-            className="primary-button text-xs font-semibold inline-flex items-center gap-2 disabled:opacity-50"
-            disabled={createSnapshot.isPending}
-            onClick={() => createSnapshot.mutate()}
-          >
-            <Package size={15} /> 立即生成训练快照
-          </button>
-        </div>
 
-        <div className="h-2.5 overflow-hidden rounded-full bg-canvas border border-line/40">
-          <div className="h-full bg-teal transition-all duration-300 rounded-full" style={{ width: `${progress}%` }} />
-        </div>
+          <div className="space-y-3">
+            <div className="h-3 overflow-hidden rounded-full bg-black/40 border border-white/10">
+              <div className="h-full bg-gradient-to-r from-[#6C5CE7] to-[#5B4EFF] transition-all duration-500 rounded-full shadow-[0_0_15px_rgba(91,78,255,0.6)]" style={{ width: `${progress}%` }} />
+            </div>
 
-        {s?.ready_for_snapshot ? (
-          <div className="flex items-center gap-2 rounded-xl bg-teal-soft p-3 text-xs font-semibold text-teal border border-teal/20">
-            <CheckCircle2 size={16} /> 已达到生成阈值，可以手动生成快照或等待定时自动导出。
+            {s?.ready_for_snapshot ? (
+              <div className="flex items-center gap-2 rounded-2xl bg-[#5B4EFF]/20 p-3.5 text-xs font-bold text-indigo-200 border border-[#5B4EFF]/40 backdrop-blur-md">
+                <CheckCircle2 size={16} className="text-[#5B4EFF]" /> 已达到生成阈值，可以手动生成快照或等待定时自动导出。
+              </div>
+            ) : null}
           </div>
-        ) : null}
-      </section>
+        </section>
 
-      <section className="rounded-2xl border border-line/80 bg-panel p-6 shadow-subtle space-y-4">
-        <div>
-          <h2 className="text-base font-bold text-ink">导入 GPU 模型产物</h2>
-          <p className="mt-1 text-xs text-muted">支持上传标准 `candidate_*.zip` 包 (必须包含 best_model.pth 和 evaluation_report.json)</p>
-        </div>
+        <section className="glass-card p-6 md:p-8 space-y-4 flex flex-col justify-between">
+          <div>
+            <h2 className="text-base font-extrabold text-slate-900">导入 GPU 模型产物</h2>
+            <p className="mt-1 text-xs text-slate-600 font-medium">支持上传标准 `candidate_*.zip` 包 (包含 best_model.pth)</p>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-3 pt-1">
-          <input
-            className="min-h-11 rounded-xl border border-line/80 bg-canvas px-4 text-xs font-medium outline-none focus:border-teal"
-            placeholder="自定义版本号 (选填)"
-            value={version}
-            onChange={(e) => setVersion(e.target.value)}
-          />
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".zip"
-            className="hidden"
-            onChange={(e) => {
-              const file = e.target.files?.[0]
-              if (file) importCandidate.mutate(file)
-            }}
-          />
-          <button
-            type="button"
-            className="quiet-button text-xs font-semibold inline-flex items-center gap-2"
-            disabled={importCandidate.isPending}
-            onClick={() => fileRef.current?.click()}
-          >
-            <Upload size={15} />
-            {importCandidate.isPending ? '导入解析中...' : '选择并上传产物 ZIP'}
-          </button>
-        </div>
-      </section>
+          <div className="space-y-3 pt-1">
+            <input
+              className="min-h-12 w-full rounded-2xl border border-white/90 bg-white/80 px-4 text-xs font-semibold text-slate-900 outline-none focus:border-[#5B4EFF] focus:bg-white shadow-xs"
+              placeholder="自定义版本号 (选填)"
+              value={version}
+              onChange={(e) => setVersion(e.target.value)}
+            />
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".zip"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0]
+                if (file) importCandidate.mutate(file)
+              }}
+            />
+            <button
+              type="button"
+              className="quiet-button w-full text-xs font-bold inline-flex items-center justify-center gap-2 rounded-full py-3"
+              disabled={importCandidate.isPending}
+              onClick={() => fileRef.current?.click()}
+            >
+              <Upload size={16} />
+              {importCandidate.isPending ? '导入解析中...' : '选择并上传产物 ZIP'}
+            </button>
+          </div>
+        </section>
+      </div>
 
-      <section className="space-y-4">
-        <h2 className="text-base font-bold text-ink">已保存的训练快照</h2>
-        <div className="space-y-3">
+      <section className="space-y-4 pt-4">
+        <h2 className="text-lg font-extrabold text-slate-900">已保存的训练快照</h2>
+        <div className="space-y-4">
           {(snapshots.data ?? []).map((snap) => (
-            <div key={snap.id} className="rounded-2xl border border-line/80 bg-panel p-5 shadow-subtle flex flex-wrap items-center justify-between gap-4">
+            <div key={snap.id} className="glass-card p-6 flex flex-wrap items-center justify-between gap-4">
               <div>
-                <div className="font-bold text-sm text-ink flex items-center gap-2">
-                  <Package size={16} className="text-teal" />
+                <div className="font-extrabold text-sm text-slate-900 flex items-center gap-2.5">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#5B4EFF]/15 text-[#5B4EFF]">
+                    <Package size={16} />
+                  </div>
                   <span>快照 ID: {snap.id.slice(0, 12)}...</span>
-                  <span className="rounded-full bg-canvas px-2.5 py-0.5 text-xs text-muted border border-line/60 font-semibold">{snap.status}</span>
+                  <span className="rounded-full bg-slate-200/80 px-3 py-0.5 text-xs text-slate-700 font-bold">{snap.status}</span>
                 </div>
-                <div className="mt-2 flex flex-wrap gap-2 text-xs text-muted font-medium">
+                <div className="mt-3 flex flex-wrap gap-2.5 text-xs text-slate-600 font-semibold">
                   <span>共 {snap.sample_count} 样本</span>
                   <span>·</span>
-                  <span className="text-like font-semibold">正向 {snap.positive_count}</span>
+                  <span className="text-rose-600">正向 {snap.positive_count}</span>
                   <span>·</span>
-                  <span className="text-dislike font-semibold">负向 {snap.negative_count}</span>
+                  <span className="text-slate-800">负向 {snap.negative_count}</span>
                 </div>
-                <div className="mt-1 font-mono text-[0.68rem] text-muted/80">HASH: {snap.manifest_hash}</div>
+                <div className="mt-1.5 font-mono text-[0.68rem] text-slate-400">HASH: {snap.manifest_hash}</div>
               </div>
               <a
-                className="quiet-button text-xs font-semibold inline-flex items-center gap-1.5"
+                className="quiet-button text-xs font-bold inline-flex items-center gap-2 rounded-full px-5 py-2.5"
                 href={trainingApi.downloadUrl(snap.id)}
               >
                 <Download size={14} /> 下载 ZIP
@@ -141,8 +148,8 @@ export function TrainingPage() {
             </div>
           ))}
           {!snapshots.isLoading && (snapshots.data?.length ?? 0) === 0 ? (
-            <div className="rounded-2xl border border-line/80 bg-panel py-14 text-center text-muted shadow-subtle">
-              <p className="text-base font-bold text-ink">暂无历史训练快照</p>
+            <div className="glass-card py-16 text-center text-slate-500 font-medium">
+              <p className="text-base font-bold text-slate-900">暂无历史训练快照</p>
               <p className="mt-2 text-xs">通过日常浏览积累足够标记数据后即可导出快照。</p>
             </div>
           ) : null}
@@ -151,4 +158,5 @@ export function TrainingPage() {
     </div>
   )
 }
+
 

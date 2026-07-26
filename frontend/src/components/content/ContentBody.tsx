@@ -32,19 +32,19 @@ export function ContentBody({
     <>
       <div className="grid gap-8 p-6 md:grid-cols-[minmax(0,1fr)_auto] md:p-8">
         <div>
-          <h2 className="page-heading max-w-3xl text-2xl font-bold leading-snug break-words text-ink">
+          <h2 className="page-heading max-w-3xl text-2xl md:text-3xl font-extrabold leading-snug break-words text-slate-900 tracking-tight">
             {item.title_clean || '无标题'}
           </h2>
 
-          <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
-            <span className="inline-flex items-center gap-1 rounded-md bg-canvas px-2.5 py-1 text-muted font-medium border border-line/60">
-              <Cpu size={13} className="text-teal" />
+          <div className="mt-5 flex flex-wrap items-center gap-2.5 text-xs">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/80 backdrop-blur-md px-3.5 py-1.5 text-slate-700 font-semibold border border-white/90 shadow-xs">
+              <Cpu size={13} className="text-[#5B4EFF]" />
               模型 {item.model_version || '尚未指定'}
             </span>
 
             {item.labeled_at && (item.current_label === 0 || item.current_label === 1) ? (
-              <span className="inline-flex items-center gap-1 rounded-md bg-canvas px-2.5 py-1 text-muted font-medium border border-line/60">
-                <Tag size={13} className="text-like" />
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/10 backdrop-blur-md px-3.5 py-1.5 text-rose-700 font-semibold border border-rose-200">
+                <Tag size={13} className="text-rose-500" />
                 标注于{' '}
                 {(() => {
                   const time = new Date(item.labeled_at)
@@ -57,26 +57,28 @@ export function ContentBody({
               </span>
             ) : null}
 
-            <span className="inline-flex items-center gap-1 rounded-md bg-canvas px-2.5 py-1 text-muted font-medium border border-line/60">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/80 backdrop-blur-md px-3.5 py-1.5 text-slate-600 font-semibold border border-white/90 shadow-xs">
               <Clock size={13} />
               {new Date(item.created_at).toLocaleDateString('zh-CN')}
             </span>
 
-            <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-semibold ${
-              watched ? 'bg-teal-soft text-teal border border-teal/20' : 'bg-canvas text-muted border border-line/60'
+            <span className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold ${
+              watched 
+                ? 'bg-[#5B4EFF]/15 text-[#5B4EFF] border border-[#5B4EFF]/30' 
+                : 'bg-slate-200/60 text-slate-600 border border-slate-300/60'
             }`}>
-              <span className={`status-dot ${watched ? 'text-teal' : 'text-muted'}`} />
+              <span className={`status-dot ${watched ? 'bg-[#5B4EFF]' : 'bg-slate-400'}`} />
               {watched ? '已看过' : '未看过'}
             </span>
           </div>
 
           <MagnetActions item={item} onCopy={onCopyMagnet} onOpen={onOpenMagnet} />
 
-          {error ? <p role="alert" className="mt-4 rounded-lg bg-like-soft p-3 text-xs font-semibold text-like">{error}</p> : null}
+          {error ? <p role="alert" className="mt-4 rounded-2xl bg-rose-500/10 border border-rose-200 p-4 text-xs font-bold text-rose-600">{error}</p> : null}
         </div>
 
-        <div className="hidden flex-col justify-between border-l border-line/80 pl-8 md:flex md:w-[280px]">
-          <div className="flex flex-col gap-2.5">
+        <div className="hidden flex-col justify-between border-l border-slate-200/80 pl-8 md:flex md:w-[290px]">
+          <div className="flex flex-col gap-3">
             <ActionButton
               tone="like"
               disabled={busy}
@@ -107,18 +109,18 @@ export function ContentBody({
             />
           </div>
 
-          <div className="mt-6 rounded-xl border border-line/60 bg-canvas/60 p-3 text-[0.72rem] text-muted leading-relaxed">
-            <div className="flex items-center gap-1.5 font-semibold text-ink mb-1.5">
-              <Keyboard size={13} className="text-teal" /> 快捷键支持
+          <div className="mt-6 rounded-2xl border border-white/90 bg-white/60 backdrop-blur-md p-4 text-[0.75rem] text-slate-600 leading-relaxed shadow-xs">
+            <div className="flex items-center gap-1.5 font-bold text-slate-900 mb-2">
+              <Keyboard size={14} className="text-[#5B4EFF]" /> 快捷键支持
             </div>
-            <div className="grid grid-cols-2 gap-x-2 gap-y-1">
-              <span><kbd className="font-mono bg-panel px-1 py-0.5 rounded border border-line">1</kbd> 喜欢</span>
-              <span><kbd className="font-mono bg-panel px-1 py-0.5 rounded border border-line">2</kbd> 不喜欢</span>
-              <span><kbd className="font-mono bg-panel px-1 py-0.5 rounded border border-line">3</kbd> 跳过</span>
-              <span><kbd className="font-mono bg-panel px-1 py-0.5 rounded border border-line">4</kbd> 切换已看</span>
-              <span><kbd className="font-mono bg-panel px-1 py-0.5 rounded border border-line">M</kbd> 复制链接</span>
-              <span><kbd className="font-mono bg-panel px-1 py-0.5 rounded border border-line">Z</kbd> 撤销标注</span>
-              <span className="col-span-2"><kbd className="font-mono bg-panel px-1 py-0.5 rounded border border-line">← / →</kbd> 切换图片</span>
+            <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 font-medium">
+              <span><kbd className="font-mono bg-white px-1.5 py-0.5 rounded-md border border-slate-200 shadow-xs">1</kbd> 喜欢</span>
+              <span><kbd className="font-mono bg-white px-1.5 py-0.5 rounded-md border border-slate-200 shadow-xs">2</kbd> 不喜欢</span>
+              <span><kbd className="font-mono bg-white px-1.5 py-0.5 rounded-md border border-slate-200 shadow-xs">3</kbd> 跳过</span>
+              <span><kbd className="font-mono bg-white px-1.5 py-0.5 rounded-md border border-slate-200 shadow-xs">4</kbd> 切换已看</span>
+              <span><kbd className="font-mono bg-white px-1.5 py-0.5 rounded-md border border-slate-200 shadow-xs">M</kbd> 复制链接</span>
+              <span><kbd className="font-mono bg-white px-1.5 py-0.5 rounded-md border border-slate-200 shadow-xs">Z</kbd> 撤销标注</span>
+              <span className="col-span-2"><kbd className="font-mono bg-white px-1.5 py-0.5 rounded-md border border-slate-200 shadow-xs">← / →</kbd> 切换图片</span>
             </div>
           </div>
         </div>
@@ -152,7 +154,7 @@ function MobileLabelBar({
   onWatched: () => void
 }) {
   return (
-    <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line/80 glass-panel p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-elevated md:hidden">
+    <div className="fixed inset-x-0 bottom-0 z-40 border-t border-white/80 bg-white/80 backdrop-blur-2xl p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-2xl md:hidden">
       <div className="mx-auto grid max-w-lg grid-cols-4 gap-2">
         <ActionButton tone="like" disabled={busy} onClick={onLike} icon={<Heart size={16} />} label="喜欢" />
         <ActionButton tone="dislike" disabled={busy} onClick={onDislike} icon={<ThumbsDown size={16} />} label="不喜欢" />
@@ -168,4 +170,5 @@ function MobileLabelBar({
     </div>
   )
 }
+
 

@@ -14,8 +14,8 @@ function scoreText(item: ContentRead) {
 }
 
 function labelText(item: ContentRead) {
-  if (item.current_label === 1) return item.is_watched ? '喜欢 · 已看过' : '喜欢'
-  if (item.current_label === 0) return item.is_watched ? '不喜欢 · 已看过' : '不喜欢'
+  if (item.current_label === 1) return item.is_watched ? '喜欢 · 已看' : '喜欢'
+  if (item.current_label === 0) return item.is_watched ? '不喜欢 · 已看' : '不喜欢'
   if (item.is_watched) return '已看过'
   return '未标注'
 }
@@ -83,8 +83,8 @@ export function ContentDetailPage() {
   if (detailQuery.isLoading) {
     return (
       <div className="animate-pulse space-y-6 max-w-6xl mx-auto">
-        <div className="h-6 w-32 rounded bg-line/60" />
-        <div className="h-[60vh] rounded-2xl bg-line/50" />
+        <div className="h-10 w-36 rounded-full bg-white/70" />
+        <div className="h-[60vh] rounded-[2.25rem] bg-white/60" />
       </div>
     )
   }
@@ -92,10 +92,10 @@ export function ContentDetailPage() {
   if (detailQuery.isError || !current) {
     return (
       <div className="space-y-4 max-w-xl mx-auto pt-8">
-        <Link to="/library" className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted hover:text-teal transition-colors">
+        <Link to="/library" className="quiet-button inline-flex items-center gap-2 rounded-full px-5 py-2 text-xs font-bold">
           <ArrowLeft size={16} /> 返回内容库
         </Link>
-        <div role="alert" className="rounded-2xl border border-like/20 bg-like-soft p-6 text-like font-medium shadow-subtle">
+        <div role="alert" className="rounded-3xl border border-rose-200 bg-rose-500/10 p-6 text-rose-700 font-bold shadow-2xl backdrop-blur-2xl">
           {detailQuery.error instanceof HttpError ? detailQuery.error.detail : '资源已被移走或不存在'}
         </div>
       </div>
@@ -104,15 +104,15 @@ export function ContentDetailPage() {
 
   return (
     <div className="mx-auto max-w-6xl pb-32 md:pb-12">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-line/80 pb-5">
-        <Link to="/library" className="quiet-button inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold">
-          <ArrowLeft size={15} /> 返回内容库
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-white/60 pb-5">
+        <Link to="/library" className="quiet-button inline-flex items-center gap-2 rounded-full px-5 py-2 text-xs font-bold">
+          <ArrowLeft size={16} /> 返回内容库
         </Link>
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="inline-flex items-center gap-1 rounded-full border border-line/80 bg-panel px-3 py-1 font-semibold text-ink shadow-xs">
-            <Tag size={13} className="text-teal" /> 人工：{labelText(current)}
+        <div className="flex flex-wrap items-center gap-2.5 text-xs font-bold">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/90 bg-white/80 backdrop-blur-2xl px-4 py-1.5 text-slate-800 shadow-xs">
+            <Tag size={13} className="text-[#5B4EFF]" /> 人工：{labelText(current)}
           </span>
-          <span className="inline-flex items-center gap-1 rounded-full bg-teal-soft px-3 py-1 font-bold text-teal shadow-xs">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#5B4EFF] px-4 py-1.5 text-white shadow-[0_4px_14px_rgba(91,78,255,0.38)]">
             <Cpu size={13} /> 模型建议：{scoreText(current)}
           </span>
         </div>
@@ -134,4 +134,5 @@ export function ContentDetailPage() {
     </div>
   )
 }
+
 

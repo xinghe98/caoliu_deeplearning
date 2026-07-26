@@ -42,18 +42,20 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex flex-col items-center gap-2 px-4 md:bottom-8" role="status" aria-live="polite">
+      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex flex-col items-center gap-2.5 px-4 md:bottom-8" role="status" aria-live="polite">
         {items.map((item) => (
           <div
             key={item.id}
-            className="pointer-events-auto flex max-w-md items-center gap-3 rounded-2xl border border-line/80 glass-panel px-4 py-3 text-sm shadow-elevated transition-all animate-in fade-in slide-in-from-bottom-3 duration-200"
+            className="pointer-events-auto flex max-w-md items-center gap-3 rounded-full border border-white/90 bg-white/85 backdrop-blur-2xl px-5 py-3.5 text-sm shadow-[0_15px_35px_-5px_rgba(91,78,255,0.25)] transition-all animate-in fade-in slide-in-from-bottom-4 duration-250"
           >
-            <CheckCircle2 size={18} className="shrink-0 text-teal" />
-            <span className="font-medium text-ink">{item.message}</span>
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#5B4EFF] text-white shadow-xs">
+              <CheckCircle2 size={16} />
+            </div>
+            <span className="font-bold text-slate-900">{item.message}</span>
             {item.actionLabel && item.onAction ? (
               <button
                 type="button"
-                className="ml-1 shrink-0 rounded-lg bg-teal-soft px-2.5 py-1 text-xs font-semibold text-teal hover:bg-teal hover:text-panel transition-colors"
+                className="ml-1 shrink-0 rounded-full bg-[#5B4EFF] px-3.5 py-1 text-xs font-bold text-white hover:bg-[#483AE7] transition-colors shadow-xs"
                 onClick={() => {
                   item.onAction?.()
                   dismiss(item.id)
@@ -65,7 +67,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <button 
               type="button" 
               aria-label="关闭通知" 
-              className="ml-auto grid h-7 w-7 place-items-center rounded-lg text-muted hover:bg-canvas hover:text-ink transition-colors cursor-pointer" 
+              className="ml-auto grid h-7 w-7 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-900 transition-colors cursor-pointer" 
               onClick={() => dismiss(item.id)}
             >
               <X size={15} />
@@ -82,4 +84,5 @@ export function useToast() {
   if (!ctx) throw new Error('useToast must be used within ToastProvider')
   return ctx
 }
+
 
