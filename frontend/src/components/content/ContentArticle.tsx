@@ -32,7 +32,7 @@ export function ContentArticle({
   const media = item.media ?? []
 
   return (
-    <article className="overflow-hidden rounded-[2.25rem] glass-card transition-all duration-300">
+    <article className="overflow-hidden rounded-2xl sm:rounded-3xl md:rounded-[2.25rem] glass-card transition-all duration-300">
       <ContentImageGallery
         contentId={item.id}
         title={item.title_clean}
@@ -54,5 +54,6 @@ export function ContentArticle({
     </article>
   )
 }
+
 
 

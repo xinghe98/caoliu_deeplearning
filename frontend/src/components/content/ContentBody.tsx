@@ -30,20 +30,20 @@ export function ContentBody({
 
   return (
     <>
-      <div className="grid gap-8 p-6 md:grid-cols-[minmax(0,1fr)_auto] md:p-8">
+      <div className="grid gap-6 sm:gap-8 p-4 sm:p-6 md:grid-cols-[minmax(0,1fr)_auto] md:p-8">
         <div>
-          <h2 className="page-heading max-w-3xl text-2xl md:text-3xl font-extrabold leading-snug break-words text-slate-900 tracking-tight">
+          <h2 className="page-heading max-w-3xl text-lg sm:text-2xl md:text-3xl font-extrabold leading-snug break-words text-slate-900 tracking-tight">
             {item.title_clean || '无标题'}
           </h2>
 
-          <div className="mt-5 flex flex-wrap items-center gap-2.5 text-xs">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/80 backdrop-blur-md px-3.5 py-1.5 text-slate-700 font-semibold border border-white/90 shadow-xs">
+          <div className="mt-3.5 sm:mt-5 flex flex-wrap items-center gap-1.5 sm:gap-2.5 text-[0.7rem] sm:text-xs">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/80 backdrop-blur-md px-2.5 sm:px-3.5 py-1 sm:py-1.5 text-slate-700 font-semibold border border-white/90 shadow-xs">
               <Cpu size={13} className="text-[#5B4EFF]" />
               模型 {item.model_version || '尚未指定'}
             </span>
 
             {item.labeled_at && (item.current_label === 0 || item.current_label === 1) ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/10 backdrop-blur-md px-3.5 py-1.5 text-rose-700 font-semibold border border-rose-200">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/10 backdrop-blur-md px-2.5 sm:px-3.5 py-1 sm:py-1.5 text-rose-700 font-semibold border border-rose-200">
                 <Tag size={13} className="text-rose-500" />
                 标注于{' '}
                 {(() => {
@@ -57,12 +57,12 @@ export function ContentBody({
               </span>
             ) : null}
 
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/80 backdrop-blur-md px-3.5 py-1.5 text-slate-600 font-semibold border border-white/90 shadow-xs">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/80 backdrop-blur-md px-2.5 sm:px-3.5 py-1 sm:py-1.5 text-slate-600 font-semibold border border-white/90 shadow-xs">
               <Clock size={13} />
               {new Date(item.created_at).toLocaleDateString('zh-CN')}
             </span>
 
-            <span className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold ${
+            <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 sm:px-3.5 py-1 sm:py-1.5 font-bold ${
               watched 
                 ? 'bg-[#5B4EFF]/15 text-[#5B4EFF] border border-[#5B4EFF]/30' 
                 : 'bg-slate-200/60 text-slate-600 border border-slate-300/60'
@@ -74,7 +74,7 @@ export function ContentBody({
 
           <MagnetActions item={item} onCopy={onCopyMagnet} onOpen={onOpenMagnet} />
 
-          {error ? <p role="alert" className="mt-4 rounded-2xl bg-rose-500/10 border border-rose-200 p-4 text-xs font-bold text-rose-600">{error}</p> : null}
+          {error ? <p role="alert" className="mt-4 rounded-2xl bg-rose-500/10 border border-rose-200 p-3.5 text-xs font-bold text-rose-600">{error}</p> : null}
         </div>
 
         <div className="hidden flex-col justify-between border-l border-slate-200/80 pl-8 md:flex md:w-[290px]">
@@ -154,21 +154,22 @@ function MobileLabelBar({
   onWatched: () => void
 }) {
   return (
-    <div className="fixed inset-x-0 bottom-0 z-40 border-t border-white/80 bg-white/80 backdrop-blur-2xl p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-2xl md:hidden">
-      <div className="mx-auto grid max-w-lg grid-cols-4 gap-2">
-        <ActionButton tone="like" disabled={busy} onClick={onLike} icon={<Heart size={16} />} label="喜欢" />
-        <ActionButton tone="dislike" disabled={busy} onClick={onDislike} icon={<ThumbsDown size={16} />} label="不喜欢" />
-        <ActionButton tone="skip" disabled={busy} onClick={onSkip} icon={<SkipForward size={16} />} label="跳过" />
+    <div className="fixed inset-x-0 bottom-0 z-40 border-t border-white/80 bg-white/85 backdrop-blur-2xl p-2.5 sm:p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-2xl md:hidden">
+      <div className="mx-auto grid max-w-lg grid-cols-4 gap-1.5 sm:gap-2">
+        <ActionButton tone="like" disabled={busy} onClick={onLike} icon={<Heart size={15} />} label="喜欢" />
+        <ActionButton tone="dislike" disabled={busy} onClick={onDislike} icon={<ThumbsDown size={15} />} label="不喜欢" />
+        <ActionButton tone="skip" disabled={busy} onClick={onSkip} icon={<SkipForward size={15} />} label="跳过" />
         <ActionButton
           tone={watched ? 'watched' : 'unwatched'}
           disabled={busy}
           onClick={onWatched}
-          icon={watched ? <CheckCheck size={16} /> : <CircleDashed size={16} />}
+          icon={watched ? <CheckCheck size={15} /> : <CircleDashed size={15} />}
           label={watched ? '已看' : '未看'}
         />
       </div>
     </div>
   )
 }
+
 
 

@@ -103,18 +103,18 @@ export function LibraryPage() {
   }, [query.hasNextPage, query.isFetchingNextPage, query.fetchNextPage, label, debouncedSearch, items.length])
 
   return (
-    <div className="space-y-7 pb-16">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/60 pb-5">
+    <div className="space-y-5 sm:space-y-7 pb-16">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4 border-b border-white/60 pb-4 sm:pb-5">
         <div>
           <div className="eyebrow flex items-center gap-1.5 text-[#5B4EFF]">
             <Layers size={13} className="text-[#5B4EFF]" />
             RESOURCE ARCHIVE
           </div>
-          <h1 className="page-heading mt-1 text-3xl md:text-4xl font-extrabold text-slate-900">内容库</h1>
-          <p className="mt-1.5 text-sm text-slate-600 font-medium">全量归档资源检索 · 人工标签与预测分筛选</p>
+          <h1 className="page-heading mt-1 text-2xl sm:text-3xl md:text-4xl font-extrabold text-slate-900">内容库</h1>
+          <p className="mt-1 text-xs sm:text-sm text-slate-600 font-medium">全量归档资源检索 · 人工标签与预测分筛选</p>
         </div>
 
-        <div className="flex flex-wrap gap-1.5 rounded-full border border-white/90 bg-white/70 backdrop-blur-2xl p-1.5 shadow-sm">
+        <div className="flex gap-1.5 rounded-full border border-white/90 bg-white/70 backdrop-blur-2xl p-1.5 shadow-sm overflow-x-auto no-scrollbar scrollbar-none max-w-full">
           {[
             ['all', '全部'],
             ['1', '喜欢'],
@@ -127,7 +127,7 @@ export function LibraryPage() {
               type="button"
               onClick={() => setLabel(value as typeof label)}
               className={[
-                'min-h-9 rounded-full px-4 py-1.5 text-xs font-bold transition-all duration-200 cursor-pointer',
+                'shrink-0 min-h-8 sm:min-h-9 rounded-full px-3 sm:px-4 py-1 sm:py-1.5 text-[0.7rem] sm:text-xs font-bold transition-all duration-200 cursor-pointer',
                 label === value 
                   ? 'bg-[#5B4EFF] text-white shadow-[0_4px_14px_rgba(91,78,255,0.38)]' 
                   : 'text-slate-600 hover:text-slate-900 hover:bg-white/80',
@@ -141,32 +141,32 @@ export function LibraryPage() {
 
       <div className="relative">
         <span className="sr-only">搜索标题</span>
-        <Search size={18} className="pointer-events-none absolute top-1/2 left-4.5 -translate-y-1/2 text-slate-400" />
+        <Search size={16} className="pointer-events-none absolute top-1/2 left-3.5 sm:left-4.5 -translate-y-1/2 text-slate-400" />
         <input
           type="search"
           value={searchInput}
           onChange={(event) => setSearchInput(event.target.value)}
-          placeholder="搜索标题资源 (输入关键词检索)..."
-          className="min-h-13 w-full rounded-full border border-white/90 bg-white/80 backdrop-blur-2xl py-3.5 pr-10 pl-12 text-sm font-semibold text-slate-900 outline-none shadow-sm transition-all placeholder:text-slate-400 focus:border-[#5B4EFF] focus:bg-white focus:ring-4 focus:ring-[#5B4EFF]/15"
+          placeholder="搜索标题资源 (输入关键词)..."
+          className="min-h-11 sm:min-h-13 w-full rounded-full border border-white/90 bg-white/80 backdrop-blur-2xl py-2.5 sm:py-3.5 pr-9 sm:pr-10 pl-10 sm:pl-12 text-xs sm:text-sm font-semibold text-slate-900 outline-none shadow-sm transition-all placeholder:text-slate-400 focus:border-[#5B4EFF] focus:bg-white focus:ring-4 focus:ring-[#5B4EFF]/15"
         />
         {searchInput && (
           <button
             type="button"
             onClick={() => setSearchInput('')}
-            className="absolute top-1/2 right-4 -translate-y-1/2 text-slate-400 hover:text-slate-900 p-1 rounded-full hover:bg-white"
+            className="absolute top-1/2 right-3.5 -translate-y-1/2 text-slate-400 hover:text-slate-900 p-1 rounded-full hover:bg-white"
           >
-            <X size={16} />
+            <X size={15} />
           </button>
         )}
       </div>
 
       {remaining > 0 || (total > 0 && scored < total) ? (
-        <div className="rounded-3xl border border-white/90 bg-white/70 backdrop-blur-2xl p-5 shadow-xs">
-          <div className="flex items-center justify-between gap-3 text-xs font-bold text-slate-600">
-            <span>模型批量预测打分进度 ({scored}/{total}{remaining > 0 ? `，剩余 ${remaining} 条` : ''})</span>
-            <span className="tabular-nums font-extrabold text-[#5B4EFF] text-sm">{pct}%</span>
+        <div className="rounded-2xl sm:rounded-3xl border border-white/90 bg-white/70 backdrop-blur-2xl p-3.5 sm:p-5 shadow-xs">
+          <div className="flex items-center justify-between gap-3 text-[0.7rem] sm:text-xs font-bold text-slate-600">
+            <span className="truncate">模型预测打分进度 ({scored}/{total}{remaining > 0 ? `，剩${remaining}` : ''})</span>
+            <span className="tabular-nums font-extrabold text-[#5B4EFF] text-xs sm:text-sm">{pct}%</span>
           </div>
-          <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-slate-200/60 border border-white/40">
+          <div className="mt-2.5 h-2 sm:h-2.5 overflow-hidden rounded-full bg-slate-200/60 border border-white/40">
             <div className="h-full rounded-full bg-gradient-to-r from-[#6C5CE7] to-[#5B4EFF] transition-all duration-300 shadow-[0_0_12px_rgba(91,78,255,0.4)]" style={{ width: `${pct}%` }} />
           </div>
         </div>
@@ -180,7 +180,7 @@ export function LibraryPage() {
       ) : null}
 
       {!query.isLoading ? (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-6 lg:grid-cols-4 xl:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 sm:gap-6 lg:grid-cols-4 xl:grid-cols-5">
           {items.map((item) => {
             const cover = item.media[0]
             return (
@@ -189,7 +189,7 @@ export function LibraryPage() {
                 to={`/library/${item.id}`}
                 target="_blank"
                 rel="noreferrer"
-                className="glass-card group block cursor-pointer overflow-hidden rounded-3xl"
+                className="glass-card group block cursor-pointer overflow-hidden rounded-2xl sm:rounded-3xl"
               >
                 <div className="aspect-[4/3] overflow-hidden bg-[#0D0C1D] relative">
                   {cover ? (
@@ -201,20 +201,20 @@ export function LibraryPage() {
                     />
                   ) : (
                     <div className="grid h-full place-items-center text-xs text-slate-500">
-                      <ImageIcon size={28} />
+                      <ImageIcon size={24} />
                     </div>
                   )}
 
-                  <div className="absolute top-3 right-3 rounded-full bg-black/65 backdrop-blur-xl border border-white/20 px-3 py-0.5 text-[0.72rem] font-extrabold text-white shadow-lg">
+                  <div className="absolute top-2 right-2 sm:top-3 sm:right-3 rounded-full bg-black/65 backdrop-blur-xl border border-white/20 px-2 sm:px-3 py-0.5 text-[0.65rem] sm:text-[0.72rem] font-extrabold text-white shadow-lg">
                     {scoreText(item)}
                   </div>
                 </div>
 
-                <div className="space-y-2 p-4">
-                  <h2 className="line-clamp-2 text-xs font-bold leading-relaxed text-slate-900 group-hover:text-[#5B4EFF] transition-colors">
+                <div className="space-y-1.5 sm:space-y-2 p-2.5 sm:p-4">
+                  <h2 className="line-clamp-2 text-[0.72rem] sm:text-xs font-bold leading-relaxed text-slate-900 group-hover:text-[#5B4EFF] transition-colors">
                     {item.title_clean || '无标题'}
                   </h2>
-                  <div className="flex items-center justify-between gap-1 text-[0.72rem]">
+                  <div className="flex items-center justify-between gap-1 text-[0.68rem] sm:text-[0.72rem]">
                     <span className={`font-extrabold truncate ${
                       item.current_label === 1 
                         ? 'text-rose-600' 
@@ -228,11 +228,11 @@ export function LibraryPage() {
                     </span>
                   </div>
                   {labeledAtText(item.labeled_at) ? (
-                    <p className="truncate text-[0.68rem] font-medium text-slate-500">
+                    <p className="truncate text-[0.65rem] sm:text-[0.68rem] font-medium text-slate-500">
                       {labeledAtText(item.labeled_at)}
                     </p>
                   ) : null}
-                  <p className="truncate text-[0.68rem] font-medium text-slate-400">
+                  <p className="truncate text-[0.65rem] sm:text-[0.68rem] font-medium text-slate-400">
                     {crawledAtText(item.created_at)}
                   </p>
                 </div>
@@ -249,11 +249,11 @@ export function LibraryPage() {
       </div>
 
       {!query.isLoading && items.length === 0 ? (
-        <div className="mx-auto max-w-md py-20 text-center text-slate-500 font-medium">
-          <p className="text-base font-bold text-slate-900">
+        <div className="mx-auto max-w-md py-16 text-center text-slate-500 font-medium">
+          <p className="text-sm sm:text-base font-bold text-slate-900">
             {debouncedSearch ? '无相符的结果' : '暂无符合条件的记录'}
           </p>
-          <p className="mt-2 text-xs">
+          <p className="mt-1.5 text-xs">
             {debouncedSearch
               ? '尝试减少检索关键词，或清除筛选框。'
               : '建议切换上方标签视图查看全部或标注记录。'}
@@ -265,10 +265,11 @@ export function LibraryPage() {
         <button
           type="button"
           aria-label="回到顶部"
-          className="fixed right-6 bottom-8 z-40 grid h-12 w-12 cursor-pointer place-items-center rounded-full border border-white/90 bg-white/80 text-slate-900 shadow-2xl backdrop-blur-2xl transition-all duration-200 hover:scale-110 hover:border-[#5B4EFF] hover:text-[#5B4EFF]"
+          className="fixed right-4 bottom-20 md:bottom-8 z-40 grid h-10 w-10 sm:h-12 sm:w-12 cursor-pointer place-items-center rounded-full border border-white/90 bg-white/80 text-slate-900 shadow-2xl backdrop-blur-2xl transition-all duration-200 hover:scale-110 hover:border-[#5B4EFF] hover:text-[#5B4EFF]"
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
         >
-          <ArrowUp size={20} />
+          <ArrowUp size={18} className="sm:hidden" />
+          <ArrowUp size={20} className="hidden sm:block" />
         </button>
       ) : null}
     </div>
@@ -277,10 +278,10 @@ export function LibraryPage() {
 
 function LibrarySkeleton() {
   return (
-    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-6 lg:grid-cols-4 xl:grid-cols-5" aria-label="正在加载内容库">
+    <div className="grid grid-cols-2 gap-3 sm:gap-6 lg:grid-cols-4 xl:grid-cols-5" aria-label="正在加载内容库">
       {Array.from({ length: 10 }, (_, index) => (
-        <div key={index} className="animate-pulse space-y-3 rounded-3xl border border-white/80 bg-white/60 p-3.5">
-          <div className="aspect-[4/3] rounded-2xl bg-white/80" />
+        <div key={index} className="animate-pulse space-y-3 rounded-2xl sm:rounded-3xl border border-white/80 bg-white/60 p-2.5 sm:p-3.5">
+          <div className="aspect-[4/3] rounded-xl sm:rounded-2xl bg-white/80" />
           <div className="h-4 w-4/5 rounded-full bg-white/80" />
           <div className="h-3 w-2/5 rounded-full bg-white/60" />
         </div>
@@ -288,5 +289,6 @@ function LibrarySkeleton() {
     </div>
   )
 }
+
 
 
