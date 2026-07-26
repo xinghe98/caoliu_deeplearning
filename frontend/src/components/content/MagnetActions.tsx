@@ -28,20 +28,20 @@ export function MagnetActions({ item, onCopy, onOpen }: MagnetActionsProps) {
         </code>
       </div>
       
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+      <div className="mt-3 flex flex-wrap sm:flex-nowrap items-center gap-2">
         <button
           type="button"
-          className="quiet-button inline-flex flex-1 sm:flex-initial shrink-0 items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-bold border border-white/20 bg-white/10 text-white hover:bg-white hover:text-slate-900 shadow-none rounded-full"
+          className="quiet-button inline-flex flex-1 items-center justify-center gap-1.5 px-3 py-2 text-[0.72rem] sm:text-xs font-bold border border-white/20 bg-white/10 text-white hover:bg-white hover:text-slate-900 shadow-none rounded-full whitespace-nowrap"
           onClick={onCopy}
         >
-          <Copy size={13} /> 复制磁力 (M)
+          <Copy size={13} className="shrink-0" /> 复制磁力 (M)
         </button>
         <button
           type="button"
-          className="quiet-button inline-flex flex-1 sm:flex-initial shrink-0 items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-bold border border-[#5B4EFF]/50 bg-[#5B4EFF]/20 text-indigo-200 hover:bg-[#5B4EFF] hover:text-white shadow-none rounded-full"
+          className="quiet-button inline-flex flex-1 items-center justify-center gap-1.5 px-3 py-2 text-[0.72rem] sm:text-xs font-bold border border-[#5B4EFF]/50 bg-[#5B4EFF]/20 text-indigo-200 hover:bg-[#5B4EFF] hover:text-white shadow-none rounded-full whitespace-nowrap"
           onClick={onOpen}
         >
-          <ExternalLink size={13} /> 打开客户端
+          <ExternalLink size={13} className="shrink-0" /> 打开客户端
         </button>
       </div>
     </div>

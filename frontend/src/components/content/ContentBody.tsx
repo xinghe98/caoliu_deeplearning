@@ -30,7 +30,7 @@ export function ContentBody({
 
   return (
     <>
-      <div className="grid gap-6 sm:gap-8 p-4 sm:p-6 md:grid-cols-[minmax(0,1fr)_auto] md:p-8">
+      <div className="grid gap-6 sm:gap-8 p-4 sm:p-6 md:grid-cols-[minmax(0,1fr)_auto] md:p-8 pb-20 md:pb-8">
         <div>
           <h2 className="page-heading max-w-3xl text-lg sm:text-2xl md:text-3xl font-extrabold leading-snug break-words text-slate-900 tracking-tight">
             {item.title_clean || '无标题'}
