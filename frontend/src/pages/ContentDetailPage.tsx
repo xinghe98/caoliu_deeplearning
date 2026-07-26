@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, Tag, Cpu } from 'lucide-react'
 import { contentApi } from '../api/endpoints'
 import { HttpError } from '../api/client'
 import type { ContentRead } from '../api/types'
@@ -82,36 +82,39 @@ export function ContentDetailPage() {
 
   if (detailQuery.isLoading) {
     return (
-      <div className="animate-pulse space-y-4">
-        <div className="h-8 w-40 bg-line" />
-        <div className="h-[58vh] bg-line" />
-        <div className="h-24 bg-line" />
+      <div className="animate-pulse space-y-6 max-w-6xl mx-auto">
+        <div className="h-6 w-32 rounded bg-line/60" />
+        <div className="h-[60vh] rounded-2xl bg-line/50" />
       </div>
     )
   }
 
   if (detailQuery.isError || !current) {
     return (
-      <div className="space-y-4">
-        <Link to="/library" className="inline-flex items-center gap-1 text-sm text-muted hover:text-teal">
+      <div className="space-y-4 max-w-xl mx-auto pt-8">
+        <Link to="/library" className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted hover:text-teal transition-colors">
           <ArrowLeft size={16} /> 返回内容库
         </Link>
-        <div role="alert" className="border border-like/20 bg-like-soft p-6 text-like">
-          {detailQuery.error instanceof HttpError ? detailQuery.error.detail : '内容不存在或加载失败'}
+        <div role="alert" className="rounded-2xl border border-like/20 bg-like-soft p-6 text-like font-medium shadow-subtle">
+          {detailQuery.error instanceof HttpError ? detailQuery.error.detail : '资源已被移走或不存在'}
         </div>
       </div>
     )
   }
 
   return (
-    <div className="mx-auto max-w-6xl pb-40 md:pb-10">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-5">
-        <Link to="/library" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-muted hover:text-teal">
-          <ArrowLeft size={16} /> 返回内容库
+    <div className="mx-auto max-w-6xl pb-32 md:pb-12">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-line/80 pb-5">
+        <Link to="/library" className="quiet-button inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold">
+          <ArrowLeft size={15} /> 返回内容库
         </Link>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-full border border-line bg-panel px-3 py-1 text-sm text-muted">人工：{labelText(current)}</span>
-          <span className="rounded-full bg-teal-soft px-3 py-1 text-sm text-teal">模型建议：{scoreText(current)}</span>
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="inline-flex items-center gap-1 rounded-full border border-line/80 bg-panel px-3 py-1 font-semibold text-ink shadow-xs">
+            <Tag size={13} className="text-teal" /> 人工：{labelText(current)}
+          </span>
+          <span className="inline-flex items-center gap-1 rounded-full bg-teal-soft px-3 py-1 font-bold text-teal shadow-xs">
+            <Cpu size={13} /> 模型建议：{scoreText(current)}
+          </span>
         </div>
       </div>
 
@@ -131,3 +134,4 @@ export function ContentDetailPage() {
     </div>
   )
 }
+

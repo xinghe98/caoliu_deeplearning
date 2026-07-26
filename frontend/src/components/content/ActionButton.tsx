@@ -10,11 +10,11 @@ type ActionButtonProps = {
 
 export function ActionButton({ tone, label, icon, onClick, disabled }: ActionButtonProps) {
   const styles = {
-    like: 'bg-like text-panel hover:bg-[oklch(47%_0.19_28)]',
-    dislike: 'bg-dislike text-panel hover:bg-ink',
-    skip: 'border border-line bg-panel text-ink hover:bg-canvas',
-    watched: 'border border-teal/40 bg-teal text-panel hover:bg-[oklch(42%_0.12_272)]',
-    unwatched: 'border border-unwatched/50 bg-unwatched-soft text-[oklch(45%_0.12_85)] hover:bg-unwatched hover:text-panel',
+    like: 'bg-like text-panel shadow-sm hover:bg-[oklch(49%_0.22_24)] hover:shadow-md hover:shadow-like/20 active:scale-[0.98]',
+    dislike: 'bg-dislike text-panel shadow-sm hover:bg-ink hover:shadow-md active:scale-[0.98]',
+    skip: 'border border-line bg-panel text-ink shadow-xs hover:bg-canvas hover:border-line/80 active:scale-[0.98]',
+    watched: 'border border-teal/40 bg-teal text-panel shadow-sm hover:bg-[oklch(40%_0.14_265)] hover:shadow-teal/20 active:scale-[0.98]',
+    unwatched: 'border border-unwatched/50 bg-unwatched-soft text-[oklch(42%_0.12_85)] hover:bg-unwatched hover:text-panel active:scale-[0.98]',
   }[tone]
 
   return (
@@ -22,10 +22,11 @@ export function ActionButton({ tone, label, icon, onClick, disabled }: ActionBut
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className={`inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${styles}`}
+      className={`inline-flex min-h-12 flex-1 items-center justify-center gap-2.5 rounded-xl px-4 py-3 text-sm font-semibold transition-all duration-150 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${styles}`}
     >
-      {icon}
-      {label}
+      <span className="shrink-0 transition-transform duration-150 group-hover:scale-110">{icon}</span>
+      <span>{label}</span>
     </button>
   )
 }
+
