@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
+from sqlalchemy import BigInteger, Boolean, DateTime, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -33,6 +33,11 @@ class ContentItem(Base):
     media: Mapped[list['MediaAsset']] = relationship(back_populates='content', cascade='all, delete-orphan')
     labels: Mapped[list['LabelEvent']] = relationship(back_populates='content', cascade='all, delete-orphan')
     predictions: Mapped[list['Prediction']] = relationship(back_populates='content', cascade='all, delete-orphan')
+    download: Mapped['XunleiDownload | None'] = relationship(
+        back_populates='content',
+        uselist=False,
+        cascade='all, delete-orphan',
+    )
 
 
 class User(Base):
@@ -190,3 +195,37 @@ class WorkerHeartbeat(Base):
     worker_id: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     model_version: Mapped[str] = mapped_column(String(64), default='')
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class XunleiDownload(Base):
+    __tablename__ = 'xunlei_downloads'
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    content_id: Mapped[str] = mapped_column(
+        ForeignKey('content_items.id', ondelete='CASCADE'),
+        unique=True,
+        index=True,
+    )
+    info_hash: Mapped[str] = mapped_column(String(40), default='', index=True)
+    xunlei_task_id: Mapped[str] = mapped_column(String(128), default='', index=True)
+    space: Mapped[str] = mapped_column(String(128), default='')
+    archive_name: Mapped[str] = mapped_column(Text, default='')
+    parent_folder_id: Mapped[str] = mapped_column(String(128), default='')
+    target_path: Mapped[str] = mapped_column(Text, default='')
+    sub_file_index: Mapped[str] = mapped_column(Text, default='')
+    selected_files: Mapped[list] = mapped_column(JSON, default=list)
+    total_bytes: Mapped[int] = mapped_column(BigInteger, default=0)
+    phase: Mapped[str] = mapped_column(String(32), default='pending', index=True)
+    progress: Mapped[int] = mapped_column(Integer, default=0)
+    speed_bytes: Mapped[int] = mapped_column(BigInteger, default=0)
+    error_message: Mapped[str] = mapped_column(Text, default='')
+    task_file_id: Mapped[str] = mapped_column(String(128), default='', server_default='')
+    rename_videos: Mapped[bool] = mapped_column(Boolean, default=True, server_default='1')
+    rename_status: Mapped[str] = mapped_column(String(24), default='waiting', server_default='waiting', index=True)
+    renamed_files: Mapped[list] = mapped_column(JSON, default=list)
+    rename_error: Mapped[str] = mapped_column(Text, default='', server_default='')
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+    synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    content: Mapped[ContentItem] = relationship(back_populates='download')

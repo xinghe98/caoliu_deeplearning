@@ -68,6 +68,44 @@ class MediaRead(BaseModel):
     status: str
 
 
+RenameStatusLiteral = Literal['disabled', 'waiting', 'renamed', 'failed']
+
+
+class SelectedFileItem(BaseModel):
+    file_index: int
+    name: str
+    relative_path: str = ''
+    file_size: int = 0
+    target_name: str = ''
+
+
+class RenamedFileItem(BaseModel):
+    file_id: str = ''
+    old_name: str
+    new_name: str
+    real_path: str = ''
+
+
+class DownloadSummaryRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    xunlei_task_id: str
+    archive_name: str
+    target_path: str
+    sub_file_index: str
+    selected_files: list[SelectedFileItem] = Field(default_factory=list)
+    total_bytes: int = 0
+    phase: Literal['pending', 'running', 'paused', 'complete', 'error', 'missing']
+    progress: int = 0
+    speed_bytes: int = 0
+    error_message: str = ''
+    rename_videos: bool = True
+    rename_status: RenameStatusLiteral = 'waiting'
+    renamed_files: list[RenamedFileItem] = Field(default_factory=list)
+    rename_error: str = ''
+    updated_at: datetime
+
+
 class ContentRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
@@ -86,6 +124,7 @@ class ContentRead(BaseModel):
     prediction: int | None = None
     model_version: str | None = None
     dataset_role: str = 'production'
+    download: DownloadSummaryRead | None = None
 
 
 class IngestResult(BaseModel):
@@ -120,7 +159,7 @@ class LabelEventRead(BaseModel):
 
 
 class EventCreate(BaseModel):
-    event_type: Literal['view', 'skip', 'watched', 'open_source', 'copy_magnet', 'open_magnet']
+    event_type: Literal['view', 'skip', 'watched', 'open_source', 'copy_magnet', 'open_magnet', 'push_xunlei']
 
 
 class WatchedUpdate(BaseModel):
@@ -338,3 +377,95 @@ class CursorPage(BaseModel):
 class ContentPage(BaseModel):
     items: list[ContentRead]
     next_cursor: str | None = None
+
+
+class XunleiResourceFileRead(BaseModel):
+    file_index: int
+    name: str
+    relative_path: str
+    file_size: int
+    ext: str
+    category: Literal['main_video', 'promo_or_small_video', 'junk']
+    recommended: bool
+    reason: str = ''
+
+
+class XunleiPreviewStats(BaseModel):
+    total_files: int = 0
+    main_video_count: int = 0
+    promo_video_count: int = 0
+    junk_count: int = 0
+    recommended_bytes: int = 0
+    total_bytes: int = 0
+
+
+class XunleiPreviewRead(BaseModel):
+    content_id: str
+    magnet_uri: str
+    resolved: bool
+    fallback_reason: str = ''
+    root_name: str = ''
+    is_dir: bool = False
+    suggested_archive_name: str
+    default_create_subfolder: bool
+    default_download_path: str = ''
+    free_bytes: int | None = None
+    files: list[XunleiResourceFileRead] = Field(default_factory=list)
+    stats: XunleiPreviewStats = Field(default_factory=XunleiPreviewStats)
+    existing_download: DownloadSummaryRead | None = None
+
+
+class XunleiDownloadCreate(BaseModel):
+    archive_name: str = Field(default='', max_length=180)
+    create_subfolder: bool = True
+    rename_videos: bool = True
+    custom_file_names: dict[int, str] | None = None
+    selected_file_indexes: list[int] | None = None
+    allow_duplicate: bool = False
+
+
+class XunleiDownloadResult(BaseModel):
+    created: bool
+    deduplicated: bool = False
+    download: DownloadSummaryRead
+    content: ContentRead
+
+
+class XunleiRenameRequest(BaseModel):
+    archive_name: str = Field(default='', max_length=180)
+    custom_file_names: dict[int, str] | None = None
+
+
+class XunleiRenameResult(BaseModel):
+    renamed: bool
+    rename_status: RenameStatusLiteral
+    renamed_files: list[RenamedFileItem] = Field(default_factory=list)
+    detail: str = ''
+    download: DownloadSummaryRead
+    content: ContentRead
+
+
+class XunleiHealthRead(BaseModel):
+    configured: bool
+    url: str
+    reachable: bool
+    logged_in: bool
+    runner_phase: str = ''
+    version: str = ''
+    default_download_path: str = ''
+    free_bytes: int | None = None
+    limit_bytes: int | None = None
+    usage_bytes: int | None = None
+    active_tasks_count: int = 0
+    completed_tasks_count: int = 0
+    error_tasks_count: int = 0
+    detail: str = ''
+
+
+class XunleiSyncResult(BaseModel):
+    synced_records: int
+    matched_by_hash: int
+    active_count: int
+    completed_count: int
+    error_count: int
+    renamed_count: int = 0

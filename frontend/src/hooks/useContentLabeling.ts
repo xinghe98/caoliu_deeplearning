@@ -37,6 +37,7 @@ export function useContentLabeling({
   const { push } = useToast()
   const [error, setError] = useState('')
   const [lastEventId, setLastEventId] = useState<string | null>(null)
+  const [xunleiOpenContentId, setXunleiOpenContentId] = useState<string | null>(null)
   const actionLockRef = useRef(false)
   const undoLockRef = useRef(false)
 
@@ -202,12 +203,28 @@ export function useContentLabeling({
     })
   }, [lastEventId, onUndo, push])
 
+  const xunleiOpen = Boolean(current?.id && current.magnet_uri && xunleiOpenContentId === current.id)
+
+  const toggleXunlei = useCallback(() => {
+    if (!current) return
+    if (!current.magnet_uri) {
+      push({ message: '当前内容没有磁力链接' })
+      return
+    }
+    setXunleiOpenContentId((prev) => (prev === current.id ? null : current.id))
+  }, [current, push])
+
+  const closeXunlei = useCallback(() => {
+    setXunleiOpenContentId(null)
+  }, [])
+
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       const target = event.target as HTMLElement | null
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
         return
       }
+      if (event.ctrlKey || event.metaKey || event.altKey) return
       if (event.repeat) return
       if (event.key === '1') {
         event.preventDefault()
@@ -221,6 +238,10 @@ export function useContentLabeling({
       } else if (event.key === '4') {
         event.preventDefault()
         submitWatchedToggle()
+      } else if (event.key.toLowerCase() === 'd') {
+        if (!current) return
+        event.preventDefault()
+        toggleXunlei()
       } else if (event.key.toLowerCase() === 'm') {
         if (!current) return
         event.preventDefault()
@@ -240,7 +261,7 @@ export function useContentLabeling({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [copyMagnet, current, setImageIndex, submitLabel, submitSkip, submitWatchedToggle, undoLast])
+  }, [copyMagnet, current, setImageIndex, submitLabel, submitSkip, submitWatchedToggle, toggleXunlei, undoLast])
 
   return {
     busy,
@@ -251,5 +272,8 @@ export function useContentLabeling({
     toggleWatched,
     copyMagnet,
     openMagnet,
+    xunleiOpen,
+    toggleXunlei,
+    closeXunlei,
   }
 }

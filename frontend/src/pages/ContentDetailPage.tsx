@@ -77,7 +77,19 @@ export function ContentDetailPage() {
     invalidateAll()
   }, [invalidateAll, queryClient])
 
-  const { busy, error, like, dislike, skip, toggleWatched, copyMagnet, openMagnet } = useContentLabeling({
+  const {
+    busy,
+    error,
+    like,
+    dislike,
+    skip,
+    toggleWatched,
+    copyMagnet,
+    openMagnet,
+    xunleiOpen,
+    toggleXunlei,
+    closeXunlei,
+  } = useContentLabeling({
     current,
     setImageIndex,
     onLabeled: consumeLabeledItem,
@@ -153,6 +165,9 @@ export function ContentDetailPage() {
         onWatched={toggleWatched}
         onCopyMagnet={() => void copyMagnet(current)}
         onOpenMagnet={() => void openMagnet(current)}
+        xunleiOpen={xunleiOpen}
+        onToggleXunlei={toggleXunlei}
+        onCloseXunlei={closeXunlei}
       />
     </div>
   )

@@ -653,6 +653,10 @@ python pack_candidate.py `
 | `CANDIDATE_MAX_UNCOMPRESSED_MB` | `1024` | 解压后体积上限 |
 | `LOGIN_RATE_LIMIT_ATTEMPTS` | `10` | 登录失败次数 |
 | `LOGIN_RATE_LIMIT_WINDOW_SECONDS` | `300` | 限流窗口 |
+| `XUNLEI_URL` | `http://192.168.31.14:5055` | 局域网 `cnk3x/xunlei` 服务地址（留空关闭联动） |
+| `XUNLEI_TIMEOUT_SECONDS` | `12.0` | 迅雷远程 HTTP 请求超时秒数 |
+| `XUNLEI_MIN_VIDEO_MB` | `50` | 智能筛选主视频的默认体积阈值（MB） |
+| `XUNLEI_DEFAULT_SUBFOLDER` | `true` | 推送下载时是否默认创建同名归档子目录 |
 
 前端：
 
@@ -722,6 +726,11 @@ python pack_candidate.py `
 | POST | `/api/v1/models/{id}/reject` | Cookie+CSRF | 拒绝 |
 | POST | `/api/v1/models/{id}/rollback` | Cookie+CSRF | 回滚 |
 | GET | `/api/v1/jobs` | Cookie | 后台任务 |
+| GET | `/api/v1/xunlei/status` | Cookie | 迅雷连接健康度、剩余空间与静默状态同步 |
+| POST | `/api/v1/xunlei/sync` | Cookie+CSRF | 手动从迅雷同步任务进度并按 info_hash 认领 |
+| POST | `/api/v1/contents/{id}/xunlei/preview` | Cookie+CSRF | 磁力文件树预解析与去广告智能勾选建议 |
+| POST | `/api/v1/contents/{id}/xunlei/download` | Cookie+CSRF | 创建迅雷远程下载任务（支持归档重命名与防重） |
+| POST | `/api/v1/contents/{id}/xunlei/rename` | Cookie+CSRF | 手动/补充触发已落盘视频叶子文件重命名 |
 
 写接口支持 `Idempotency-Key`（防重复提交）。
 

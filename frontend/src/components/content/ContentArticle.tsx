@@ -14,6 +14,9 @@ type ContentArticleProps = {
   onWatched: () => void
   onCopyMagnet: () => void
   onOpenMagnet: () => void
+  xunleiOpen?: boolean
+  onToggleXunlei?: () => void
+  onCloseXunlei?: () => void
 }
 
 export function ContentArticle({
@@ -28,6 +31,9 @@ export function ContentArticle({
   onWatched,
   onCopyMagnet,
   onOpenMagnet,
+  xunleiOpen,
+  onToggleXunlei,
+  onCloseXunlei,
 }: ContentArticleProps) {
   const media = item.media ?? []
 
@@ -50,6 +56,9 @@ export function ContentArticle({
         onWatched={onWatched}
         onCopyMagnet={onCopyMagnet}
         onOpenMagnet={onOpenMagnet}
+        xunleiOpen={xunleiOpen}
+        onToggleXunlei={onToggleXunlei}
+        onCloseXunlei={onCloseXunlei}
       />
     </article>
   )

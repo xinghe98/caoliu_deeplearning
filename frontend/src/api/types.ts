@@ -7,6 +7,140 @@ export type MediaRead = {
   status: string
 }
 
+export type DownloadPhase = 'pending' | 'running' | 'paused' | 'complete' | 'error' | 'missing'
+
+export type RenameStatus = 'disabled' | 'waiting' | 'renamed' | 'failed'
+
+export type SelectedFileItem = {
+  file_index: number
+  name: string
+  relative_path: string
+  file_size: number
+  target_name?: string
+}
+
+export type RenamedFileItem = {
+  file_id: string
+  old_name: string
+  new_name: string
+  real_path: string
+}
+
+export type DownloadSummaryRead = {
+  id: string
+  xunlei_task_id: string
+  archive_name: string
+  target_path: string
+  sub_file_index: string
+  selected_files: SelectedFileItem[]
+  total_bytes: number
+  phase: DownloadPhase
+  progress: number
+  speed_bytes: number
+  error_message: string
+  updated_at: string
+  rename_videos?: boolean
+  rename_status?: RenameStatus
+  renamed_files?: RenamedFileItem[]
+  rename_error?: string
+}
+
+export type XunleiFileCategory = 'main_video' | 'promo_or_small_video' | 'junk'
+
+export type XunleiResourceFileRead = {
+  file_index: number
+  name: string
+  relative_path: string
+  file_size: number
+  ext: string
+  category: XunleiFileCategory
+  recommended: boolean
+  reason: string
+}
+
+export type XunleiPreviewStats = {
+  total_files: number
+  main_video_count: number
+  promo_video_count: number
+  junk_count: number
+  recommended_bytes: number
+  total_bytes: number
+}
+
+export type XunleiPreviewRead = {
+  content_id: string
+  magnet_uri: string
+  resolved: boolean
+  fallback_reason: string
+  root_name: string
+  is_dir: boolean
+  suggested_archive_name: string
+  default_create_subfolder: boolean
+  default_download_path: string
+  free_bytes: number | null
+  files: XunleiResourceFileRead[]
+  stats: XunleiPreviewStats
+  existing_download: DownloadSummaryRead | null
+}
+
+export type XunleiDownloadCreate = {
+  archive_name: string
+  create_subfolder: boolean
+  selected_file_indexes: number[] | null
+  allow_duplicate?: boolean
+  rename_videos: boolean
+  custom_file_names?: Record<number, string> | null
+}
+
+export type XunleiDownloadResult = {
+  created: boolean
+  deduplicated: boolean
+  download: DownloadSummaryRead
+  content: ContentRead
+}
+
+export type XunleiRenameRequest = {
+  archive_name?: string
+  custom_file_names?: Record<number, string> | null
+}
+
+export type XunleiRenameResult = {
+  renamed: boolean
+  rename_status: RenameStatus
+  renamed_files: RenamedFileItem[]
+  detail: string
+  download: DownloadSummaryRead
+  content: ContentRead
+}
+
+export type XunleiHealthRead = {
+  configured: boolean
+  url: string
+  reachable: boolean
+  logged_in: boolean
+  runner_phase: string
+  version: string
+  default_download_path: string
+  free_bytes: number | null
+  limit_bytes: number | null
+  usage_bytes: number | null
+  active_tasks_count: number
+  completed_tasks_count: number
+  error_tasks_count: number
+  detail: string
+}
+
+export type XunleiSyncResult = {
+  synced_records: number
+  matched_by_hash: number
+  active_count: number
+  completed_count: number
+  error_count: number
+  renamed_count?: number
+}
+
+export type DownloadFilter = 'any' | 'complete' | 'unwatched_complete' | 'active'
+
 export type ContentRead = {
   id: string
   content_key: string
@@ -24,6 +158,7 @@ export type ContentRead = {
   decision_threshold: number | null
   model_version: string | null
   dataset_role: string
+  download?: DownloadSummaryRead | null
 }
 
 export type ContentPage = {

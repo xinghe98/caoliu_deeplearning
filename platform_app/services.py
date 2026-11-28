@@ -22,7 +22,7 @@ from .models import (
     ContentItem, IdempotencyRecord, Job, LabelEvent, MediaAsset, ModelVersion,
     Prediction, SnapshotLabelEvent, ViewEvent, utcnow,
 )
-from .schemas import ContentRead
+from .schemas import ContentRead, DownloadSummaryRead
 
 
 def validate_media_path(raw_path: str, *, inspect: bool = True) -> tuple[Path, dict | None]:
@@ -99,11 +99,16 @@ def content_read(
         prediction=latest_prediction.prediction if latest_prediction else None,
         model_version=latest_prediction.model_version if latest_prediction else None,
         dataset_role=content.dataset_role,
+        download=DownloadSummaryRead.model_validate(content.download) if content.download is not None else None,
     )
 
 
 def content_query():
-    return select(ContentItem).options(selectinload(ContentItem.media), selectinload(ContentItem.predictions))
+    return select(ContentItem).options(
+        selectinload(ContentItem.media),
+        selectinload(ContentItem.predictions),
+        selectinload(ContentItem.download),
+    )
 
 
 def queue_prediction_job(
