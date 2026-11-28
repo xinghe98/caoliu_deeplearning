@@ -123,33 +123,45 @@ export function ReviewPage() {
 
   return (
     <div className="mx-auto max-w-6xl pb-32 md:pb-12">
-      <div className="mb-4 sm:mb-6 flex flex-col gap-3.5 border-b border-white/60 pb-4 sm:pb-5">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4">
-          <div>
-            <div className="eyebrow flex items-center gap-1.5 text-[#5B4EFF]">
+      <div className="mb-3 sm:mb-6 flex flex-col gap-2.5 sm:gap-3.5 border-b border-white/60 pb-3 sm:pb-5">
+        <div className="flex items-center sm:items-end justify-between gap-2 sm:gap-4">
+          <div className="min-w-0">
+            <div className="eyebrow hidden sm:flex items-center gap-1.5 text-[#5B4EFF]">
               <Sparkles size={13} className="text-[#5B4EFF]" />
               DISCOVERY QUEUE
             </div>
-            <h1 className="page-heading mt-1 text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-slate-900">待筛选推荐</h1>
-            <p className="mt-1 text-xs sm:text-sm text-slate-600 font-medium">
-              {feedQuery.isLoading ? (
-                '正在同步推荐队列…'
-              ) : (
-                <>
-                  本批次剩余 <strong className="text-[#5B4EFF] font-extrabold">{remaining}</strong> 条 · 匹配度仅供优先排序参考
-                </>
-              )}
-            </p>
+            <div className="flex items-baseline gap-2 sm:block">
+              <h1 className="page-heading sm:mt-1 text-lg sm:text-3xl md:text-4xl font-extrabold tracking-tight text-slate-900">
+                <span className="sm:hidden">待筛选</span>
+                <span className="hidden sm:inline">待筛选推荐</span>
+              </h1>
+              <p className="sm:mt-1 text-xs sm:text-sm text-slate-500 sm:text-slate-600 font-medium truncate">
+                {feedQuery.isLoading ? (
+                  <>
+                    <span className="sm:hidden">同步中…</span>
+                    <span className="hidden sm:inline">正在同步推荐队列…</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="hidden sm:inline">本批次</span>剩余{' '}
+                    <strong className="text-[#5B4EFF] font-extrabold tabular-nums">{remaining}</strong> 条
+                    <span className="hidden sm:inline"> · 匹配度仅供优先排序参考</span>
+                  </>
+                )}
+              </p>
+            </div>
           </div>
 
           {current ? (
-            <div className="flex items-center gap-3">
+            <div className="shrink-0 flex items-center">
               {(() => {
                 const threshold = current.decision_threshold ?? 0.5
                 const positive = isPositivePrediction(current)
+                const mobileScore =
+                  current.probability == null ? '待预测' : `${(current.probability * 100).toFixed(0)}%`
                 return (
                   <div
-                    className={`flex flex-wrap items-center gap-2 rounded-full border backdrop-blur-2xl px-4 sm:px-5 py-2 sm:py-2.5 text-xs font-bold shadow-xs ${
+                    className={`inline-flex items-center gap-1.5 sm:gap-2 rounded-full border backdrop-blur-2xl px-2.5 sm:px-5 py-1 sm:py-2.5 text-xs font-bold shadow-xs ${
                       positive
                         ? 'border-[#5B4EFF]/35 bg-[#EEECFF]/90 text-slate-900'
                         : 'border-white/90 bg-white/80 text-slate-900'
@@ -160,8 +172,11 @@ export function ReviewPage() {
                         current.probability == null ? 'bg-slate-400' : positive ? 'bg-[#5B4EFF]' : 'bg-amber-500'
                       }`}
                     />
-                    <span className="text-slate-500">模型偏好度：</span>
-                    <span className={`font-extrabold text-xs sm:text-sm ${positive ? 'text-[#5B4EFF]' : 'text-slate-900'}`}>
+                    <span className={`sm:hidden font-extrabold tabular-nums ${positive ? 'text-[#5B4EFF]' : 'text-slate-700'}`}>
+                      {mobileScore}
+                    </span>
+                    <span className="hidden sm:inline text-slate-500">模型偏好度：</span>
+                    <span className={`hidden sm:inline font-extrabold sm:text-sm ${positive ? 'text-[#5B4EFF]' : 'text-slate-900'}`}>
                       {current.probability == null
                         ? '待计算'
                         : `${scoreText(current)}（阈值 ${(threshold * 100).toFixed(1)}%）`}
@@ -176,7 +191,7 @@ export function ReviewPage() {
         <div
           role="group"
           aria-label="推荐队列排序模式"
-          className="flex w-fit max-w-full gap-1.5 rounded-full border border-white/90 bg-white/70 backdrop-blur-2xl p-1.5 shadow-xs overflow-x-auto scrollbar-none"
+          className="flex w-fit max-w-full gap-1 sm:gap-1.5 rounded-full border border-white/90 bg-white/70 backdrop-blur-2xl p-1 sm:p-1.5 shadow-xs overflow-x-auto scrollbar-none"
         >
           {FEED_MODES.map((option) => (
             <button
@@ -186,7 +201,7 @@ export function ReviewPage() {
               title={option.hint}
               onClick={() => handleModeChange(option.value)}
               className={[
-                'shrink-0 min-h-9 sm:min-h-10 rounded-full px-3 sm:px-4 py-1.5 text-[0.72rem] sm:text-xs font-bold transition-all duration-200 cursor-pointer',
+                'shrink-0 min-h-8 sm:min-h-9 rounded-full px-2.5 sm:px-3.5 py-1 text-xs font-bold transition-all duration-200 cursor-pointer',
                 mode === option.value
                   ? 'bg-[#5B4EFF] text-white shadow-[0_4px_14px_rgba(91,78,255,0.38)]'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-white/85',

@@ -41,24 +41,58 @@ export function ContentBody({
   const threshold = item.decision_threshold ?? 0.5
   const positivePrediction =
     item.prediction != null ? item.prediction === 1 : item.probability != null && item.probability >= threshold
+  const createdDate = (() => {
+    const time = new Date(item.created_at)
+    return Number.isNaN(time.getTime()) ? null : time.toLocaleDateString('zh-CN')
+  })()
+  const labeledDate = (() => {
+    if (!item.labeled_at) return null
+    const time = new Date(item.labeled_at)
+    if (Number.isNaN(time.getTime())) return null
+    const y = time.getFullYear()
+    const m = String(time.getMonth() + 1).padStart(2, '0')
+    const d = String(time.getDate()).padStart(2, '0')
+    return `${y}/${m}/${d}`
+  })()
 
   return (
     <>
-      <div className="grid gap-6 sm:gap-8 p-4 sm:p-6 md:grid-cols-[minmax(0,1fr)_auto] md:p-8 pb-24 md:pb-8">
+      <div className="grid gap-4 sm:gap-8 p-3.5 sm:p-6 md:grid-cols-[minmax(0,1fr)_auto] md:p-8 pb-24 md:pb-8">
         <div>
-          <h2 className="page-heading max-w-3xl text-lg sm:text-2xl md:text-3xl font-extrabold leading-snug break-words text-slate-900 tracking-tight">
+          <h2 className="page-heading max-w-3xl text-base sm:text-2xl md:text-3xl font-extrabold leading-snug break-words text-slate-900 tracking-tight">
             {item.title_clean || '无标题'}
           </h2>
 
-          <div className="mt-3.5 sm:mt-5 flex flex-wrap items-center gap-1.5 sm:gap-2.5 text-[0.7rem] sm:text-xs">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/80 backdrop-blur-md px-2.5 sm:px-3.5 py-1 sm:py-1.5 text-slate-700 font-semibold border border-white/90 shadow-xs">
-              <Cpu size={13} className="text-[#5B4EFF]" />
-              模型 {item.model_version || '尚未指定'}
-            </span>
+          <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500 sm:hidden">
+            {item.probability != null ? (
+              <span className={`tabular-nums ${positivePrediction ? 'font-bold text-[#5B4EFF]' : 'font-medium text-slate-600'}`}>
+                偏好 {(item.probability * 100).toFixed(0)}%
+              </span>
+            ) : null}
+            {currentLabel === 1 ? (
+              <span className="font-bold text-rose-600">喜欢</span>
+            ) : currentLabel === 0 ? (
+              <span className="font-semibold text-slate-700">不喜欢</span>
+            ) : null}
+            {watched ? (
+              <span className="font-semibold text-[#5B4EFF]">已看过</span>
+            ) : null}
+            {createdDate ? (
+              <span className="tabular-nums text-slate-400">{createdDate}</span>
+            ) : null}
+          </div>
+
+          <div className="mt-4 hidden sm:flex flex-wrap items-center gap-2.5 text-xs">
+            {item.model_version ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/80 backdrop-blur-md px-3.5 py-1.5 text-slate-700 font-semibold border border-white/90 shadow-xs">
+                <Cpu size={13} className="text-[#5B4EFF]" />
+                模型 {item.model_version}
+              </span>
+            ) : null}
 
             {item.probability != null ? (
               <span
-                className={`inline-flex items-center gap-1.5 rounded-full backdrop-blur-md px-2.5 sm:px-3.5 py-1 sm:py-1.5 border shadow-xs ${
+                className={`inline-flex items-center gap-1.5 rounded-full backdrop-blur-md px-3.5 py-1.5 border shadow-xs ${
                   positivePrediction
                     ? 'bg-[#5B4EFF]/15 text-[#5B4EFF] border-[#5B4EFF]/35 font-bold'
                     : 'bg-white/80 text-slate-600 border-white/90 font-semibold'
@@ -69,35 +103,30 @@ export function ContentBody({
               </span>
             ) : null}
 
-            {item.labeled_at && (currentLabel === 0 || currentLabel === 1) ? (
+            {currentLabel === 0 || currentLabel === 1 ? (
               <span
-                className={`inline-flex items-center gap-1.5 rounded-full backdrop-blur-md px-2.5 sm:px-3.5 py-1 sm:py-1.5 font-semibold border ${
+                className={`inline-flex items-center gap-1.5 rounded-full backdrop-blur-md px-3.5 py-1.5 font-semibold border ${
                   currentLabel === 1
                     ? 'bg-rose-500/10 text-rose-700 border-rose-200'
                     : 'bg-slate-800/10 text-slate-800 border-slate-300'
                 }`}
               >
                 <Tag size={13} className={currentLabel === 1 ? 'text-rose-500' : 'text-slate-700'} />
-                {currentLabel === 1 ? '人工喜欢' : '人工不喜欢'} · 标注于{' '}
-                {(() => {
-                  const time = new Date(item.labeled_at)
-                  if (Number.isNaN(time.getTime())) return '未知'
-                  const y = time.getFullYear()
-                  const m = String(time.getMonth() + 1).padStart(2, '0')
-                  const d = String(time.getDate()).padStart(2, '0')
-                  return `${y}/${m}/${d}`
-                })()}
+                {currentLabel === 1 ? '人工喜欢' : '人工不喜欢'}
+                {labeledDate ? ` · 标注于 ${labeledDate}` : ''}
               </span>
             ) : null}
 
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/80 backdrop-blur-md px-2.5 sm:px-3.5 py-1 sm:py-1.5 text-slate-600 font-semibold border border-white/90 shadow-xs">
-              <Clock size={13} />
-              {new Date(item.created_at).toLocaleDateString('zh-CN')}
-            </span>
+            {createdDate ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/80 backdrop-blur-md px-3.5 py-1.5 text-slate-600 font-semibold border border-white/90 shadow-xs">
+                <Clock size={13} />
+                {createdDate}
+              </span>
+            ) : null}
 
-            <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 sm:px-3.5 py-1 sm:py-1.5 font-bold ${
-              watched 
-                ? 'bg-[#5B4EFF]/15 text-[#5B4EFF] border border-[#5B4EFF]/30' 
+            <span className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-bold ${
+              watched
+                ? 'bg-[#5B4EFF]/15 text-[#5B4EFF] border border-[#5B4EFF]/30'
                 : 'bg-slate-200/60 text-slate-600 border border-slate-300/60'
             }`}>
               <span className={`status-dot ${watched ? 'bg-[#5B4EFF]' : 'bg-slate-400'}`} />

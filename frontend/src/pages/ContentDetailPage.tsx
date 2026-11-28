@@ -125,9 +125,11 @@ export function ContentDetailPage() {
         <button
           type="button"
           onClick={handleBack}
-          className="quiet-button inline-flex items-center gap-2 rounded-full px-5 py-2 text-xs font-bold"
+          className="quiet-button inline-flex !min-h-9 sm:!min-h-[42px] items-center gap-1.5 sm:gap-2 rounded-full !px-3.5 sm:!px-5 !py-1.5 sm:!py-2 text-xs font-bold"
         >
-          <ArrowLeft size={16} /> 返回内容库
+          <ArrowLeft size={15} />
+          <span className="sm:hidden">返回</span>
+          <span className="hidden sm:inline">返回内容库</span>
         </button>
         <div role="alert" className="rounded-3xl border border-rose-200 bg-rose-500/10 p-6 text-rose-700 font-bold shadow-2xl backdrop-blur-2xl space-y-4">
           <p>{detailQuery.error instanceof HttpError ? detailQuery.error.detail : '资源已被移走或不存在'}</p>
@@ -145,32 +147,48 @@ export function ContentDetailPage() {
 
   return (
     <div className="mx-auto max-w-6xl pb-32 md:pb-12">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-white/60 pb-5">
+      <div className="mb-3 sm:mb-6 flex items-center justify-between gap-2 border-b border-white/60 pb-3 sm:pb-5">
         <button
           type="button"
           onClick={handleBack}
-          className="quiet-button inline-flex items-center gap-2 rounded-full px-5 py-2 text-xs font-bold"
+          className="quiet-button shrink-0 inline-flex !min-h-9 sm:!min-h-[42px] items-center gap-1.5 sm:gap-2 rounded-full !px-3.5 sm:!px-5 !py-1.5 sm:!py-2 text-xs font-bold"
         >
-          <ArrowLeft size={16} /> 返回内容库
+          <ArrowLeft size={15} />
+          <span className="sm:hidden">返回</span>
+          <span className="hidden sm:inline">返回内容库</span>
         </button>
-        <div className="flex flex-wrap items-center gap-2.5 text-xs font-bold">
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full border backdrop-blur-2xl px-4 py-1.5 shadow-xs ${
-              current.current_label === 1
-                ? 'border-rose-200 bg-rose-500/12 text-rose-700'
-                : current.current_label === 0
-                  ? 'border-slate-300 bg-slate-800/10 text-slate-800'
-                  : 'border-white/90 bg-white/80 text-slate-800'
-            }`}
-          >
-            <Tag size={13} className={current.current_label === 1 ? 'text-rose-500' : 'text-[#5B4EFF]'} /> 人工：{labelText(current)}
-          </span>
+        <div className="flex min-w-0 items-center justify-end gap-1.5 sm:gap-2.5 text-xs font-bold">
+          {(() => {
+            const hasHumanStatus =
+              current.current_label === 0 || current.current_label === 1 || Boolean(current.is_watched)
+            return (
+              <span
+                className={`${hasHumanStatus ? 'inline-flex' : 'hidden sm:inline-flex'} items-center gap-1 sm:gap-1.5 rounded-full border backdrop-blur-2xl px-2.5 sm:px-4 py-1 sm:py-1.5 shadow-xs truncate ${
+                  current.current_label === 1
+                    ? 'border-rose-200 bg-rose-500/12 text-rose-700'
+                    : current.current_label === 0
+                      ? 'border-slate-300 bg-slate-800/10 text-slate-800'
+                      : 'border-white/90 bg-white/80 text-slate-800'
+                }`}
+              >
+                <Tag size={13} className={`hidden sm:block shrink-0 ${current.current_label === 1 ? 'text-rose-500' : 'text-[#5B4EFF]'}`} />
+                <span className="hidden sm:inline">人工：</span>
+                <span>{labelText(current)}</span>
+              </span>
+            )
+          })()}
           {(() => {
             const threshold = current.decision_threshold ?? 0.5
             const positive = isPositivePrediction(current)
+            const mobileText =
+              current.probability == null
+                ? '待预测'
+                : positive
+                  ? `推荐 ${(current.probability * 100).toFixed(0)}%`
+                  : `${(current.probability * 100).toFixed(0)}%`
             return (
               <span
-                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 ${
+                className={`shrink-0 inline-flex items-center gap-1 sm:gap-1.5 rounded-full px-2.5 sm:px-4 py-1 sm:py-1.5 ${
                   current.probability == null
                     ? 'border border-white/90 bg-white/80 backdrop-blur-2xl text-slate-600 shadow-xs'
                     : positive
@@ -178,10 +196,13 @@ export function ContentDetailPage() {
                       : 'border border-slate-300/80 bg-white/85 backdrop-blur-2xl text-slate-700 shadow-xs'
                 }`}
               >
-                <Cpu size={13} className={positive ? 'text-white' : 'text-[#5B4EFF]'} />
-                {current.probability == null
-                  ? '模型建议：待预测'
-                  : `模型建议：${scoreText(current)} · ${positive ? '好看' : '低匹配'}（阈值 ${(threshold * 100).toFixed(1)}%）`}
+                <Cpu size={13} className={`hidden sm:block shrink-0 ${positive ? 'text-white' : 'text-[#5B4EFF]'}`} />
+                <span className="sm:hidden tabular-nums">{mobileText}</span>
+                <span className="hidden sm:inline">
+                  {current.probability == null
+                    ? '模型建议：待预测'
+                    : `模型建议：${scoreText(current)} · ${positive ? '好看' : '低匹配'}（阈值 ${(threshold * 100).toFixed(1)}%）`}
+                </span>
               </span>
             )
           })()}

@@ -230,6 +230,7 @@ export function useContentLabeling({
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
+      if (xunleiOpen || document.querySelector('[data-xunlei-modal="true"]')) return
       if (event.ctrlKey || event.metaKey || event.altKey) return
       const target = event.target as HTMLElement | null
       if (
@@ -241,7 +242,6 @@ export function useContentLabeling({
       ) {
         return
       }
-      if (event.ctrlKey || event.metaKey || event.altKey) return
       if (event.repeat) return
 
       const insideOtherDialog = Boolean(
@@ -293,7 +293,7 @@ export function useContentLabeling({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [copyMagnet, current, setImageIndex, submitLabel, submitSkip, submitWatchedToggle, toggleXunlei, undoLast])
+  }, [copyMagnet, current, setImageIndex, submitLabel, submitSkip, submitWatchedToggle, toggleXunlei, undoLast, xunleiOpen])
 
   return {
     busy,

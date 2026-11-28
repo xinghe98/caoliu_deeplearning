@@ -284,15 +284,15 @@ export function LibraryPage() {
   }, [query.hasNextPage, query.isFetchingNextPage, query.isFetchNextPageError, query.fetchNextPage, label, debouncedSearch, items.length])
 
   return (
-    <div className="space-y-5 sm:space-y-7 pb-16">
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 sm:gap-4 border-b border-white/60 pb-4 sm:pb-5">
+    <div className="space-y-3.5 sm:space-y-7 pb-16">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-2.5 sm:gap-4 border-b border-white/60 pb-3 sm:pb-5">
         <div>
-          <div className="eyebrow flex items-center gap-1.5 text-[#5B4EFF]">
+          <div className="eyebrow hidden sm:flex items-center gap-1.5 text-[#5B4EFF]">
             <Layers size={13} className="text-[#5B4EFF]" />
             RESOURCE ARCHIVE
           </div>
-          <h1 className="page-heading mt-1 text-2xl sm:text-3xl md:text-4xl font-extrabold text-slate-900">内容库</h1>
-          <p className="mt-1 text-xs sm:text-sm text-slate-600 font-medium">
+          <h1 className="page-heading sm:mt-1 text-xl sm:text-3xl md:text-4xl font-extrabold text-slate-900">内容库</h1>
+          <p className="mt-1 hidden sm:block text-xs sm:text-sm text-slate-600 font-medium">
             全量归档资源检索 · 人工标签、预测分与 NAS 迅雷状态筛选
           </p>
         </div>
@@ -300,7 +300,7 @@ export function LibraryPage() {
         <div
           role="group"
           aria-label="内容库标签筛选"
-          className="flex gap-1.5 rounded-full border border-white/90 bg-white/70 backdrop-blur-2xl p-1.5 shadow-sm overflow-x-auto no-scrollbar scrollbar-none max-w-full"
+          className="flex gap-1 sm:gap-1.5 rounded-full border border-white/90 bg-white/70 backdrop-blur-2xl p-1 sm:p-1.5 shadow-sm overflow-x-auto no-scrollbar scrollbar-none max-w-full"
         >
           {LIBRARY_TABS.map(([value, text]) => (
             <button
@@ -309,7 +309,7 @@ export function LibraryPage() {
               aria-pressed={label === value}
               onClick={() => handleTabChange(value)}
               className={[
-                'shrink-0 min-h-9 sm:min-h-10 rounded-full px-3 sm:px-4 py-1.5 text-[0.72rem] sm:text-xs font-bold transition-all duration-200 cursor-pointer',
+                'shrink-0 min-h-8 sm:min-h-10 rounded-full px-3 sm:px-4 py-1 sm:py-1.5 text-xs font-bold transition-all duration-200 cursor-pointer',
                 label === value
                   ? 'bg-[#5B4EFF] text-white shadow-[0_4px_14px_rgba(91,78,255,0.38)]'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-white/80',
@@ -321,7 +321,7 @@ export function LibraryPage() {
         </div>
       </div>
 
-      <div className="flex items-center gap-2.5 sm:gap-3">
+      <div className="flex items-center gap-2 sm:gap-3">
         <div className="relative flex-1">
           <span className="sr-only">搜索标题</span>
           <Search size={16} className="pointer-events-none absolute top-1/2 left-3.5 sm:left-4.5 -translate-y-1/2 text-slate-400" />
@@ -329,15 +329,15 @@ export function LibraryPage() {
             type="search"
             value={searchInput}
             onChange={(event) => setSearchInput(event.target.value)}
-            placeholder="搜索标题资源 (输入关键词)..."
-            className="min-h-11 sm:min-h-13 w-full rounded-full border border-white/90 bg-white/80 backdrop-blur-2xl py-2.5 sm:py-3.5 pr-12 pl-10 sm:pl-12 text-xs sm:text-sm font-semibold text-slate-900 outline-none shadow-sm transition-all placeholder:text-slate-400 focus:border-[#5B4EFF] focus:bg-white focus:ring-4 focus:ring-[#5B4EFF]/15 [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
+            placeholder="搜索标题关键词..."
+            className="min-h-10 sm:min-h-13 w-full rounded-full border border-white/90 bg-white/80 backdrop-blur-2xl py-2 sm:py-3.5 pr-10 pl-9 sm:pl-12 text-xs sm:text-sm font-semibold text-slate-900 outline-none shadow-sm transition-all placeholder:text-slate-400 focus:border-[#5B4EFF] focus:bg-white focus:ring-4 focus:ring-[#5B4EFF]/15 [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
           />
           {searchInput && (
             <button
               type="button"
               aria-label="清除搜索关键词"
               onClick={clearSearch}
-              className="absolute top-1/2 right-2 -translate-y-1/2 grid h-9 w-9 place-items-center text-slate-400 hover:text-slate-900 rounded-full hover:bg-white transition-colors cursor-pointer"
+              className="absolute top-1/2 right-1.5 sm:right-2 -translate-y-1/2 grid h-8 w-8 sm:h-9 sm:w-9 place-items-center text-slate-400 hover:text-slate-900 rounded-full hover:bg-white transition-colors cursor-pointer"
             >
               <X size={16} />
             </button>
@@ -348,13 +348,14 @@ export function LibraryPage() {
           type="button"
           disabled={syncMutation.isPending}
           onClick={() => syncMutation.mutate()}
-          className="quiet-button shrink-0 inline-flex min-h-11 sm:min-h-13 items-center gap-1.5 sm:gap-2 rounded-full px-4 sm:px-5 text-xs sm:text-sm font-bold disabled:cursor-not-allowed disabled:opacity-60"
+          className="quiet-button shrink-0 inline-flex !min-h-10 sm:!min-h-13 items-center gap-1.5 sm:gap-2 rounded-full !px-3.5 sm:!px-5 text-xs sm:text-sm font-bold disabled:cursor-not-allowed disabled:opacity-60"
         >
           <RefreshCw
             size={15}
             className={`shrink-0 text-[#5B4EFF] ${syncMutation.isPending ? 'animate-spin' : ''}`}
           />
-          <span>{syncMutation.isPending ? '同步中…' : '同步迅雷'}</span>
+          <span className="sm:hidden">{syncMutation.isPending ? '同步中' : '同步'}</span>
+          <span className="hidden sm:inline">{syncMutation.isPending ? '同步中…' : '同步迅雷'}</span>
         </button>
       </div>
 
@@ -456,8 +457,8 @@ export function LibraryPage() {
                   ) : null}
                 </div>
 
-                <div className="space-y-1.5 sm:space-y-2 p-2.5 sm:p-4">
-                  <h2 className="line-clamp-2 text-[0.72rem] sm:text-xs font-bold leading-relaxed text-slate-900 group-hover:text-[#5B4EFF] transition-colors">
+                <div className="space-y-1 sm:space-y-1.5 p-2.5 sm:p-3.5">
+                  <h2 className="line-clamp-2 text-xs font-bold leading-snug sm:leading-relaxed text-slate-900 group-hover:text-[#5B4EFF] transition-colors">
                     {item.title_clean || '无标题'}
                   </h2>
                   <div className="flex items-center justify-between gap-1 text-[0.68rem] sm:text-[0.72rem]">
@@ -474,11 +475,11 @@ export function LibraryPage() {
                     </span>
                   </div>
                   {labeledAtText(item.labeled_at) ? (
-                    <p className="truncate text-[0.65rem] sm:text-[0.68rem] font-medium text-slate-500">
+                    <p className="hidden sm:block truncate text-[0.68rem] font-medium text-slate-500">
                       {labeledAtText(item.labeled_at)}
                     </p>
                   ) : null}
-                  <p className="truncate text-[0.65rem] sm:text-[0.68rem] font-medium text-slate-400">
+                  <p className="hidden sm:block truncate text-[0.68rem] font-medium text-slate-400">
                     {crawledAtText(item.created_at)}
                   </p>
                 </div>

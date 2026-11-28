@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle,
@@ -7,19 +8,17 @@ import {
   ChevronDown,
   ChevronUp,
   Download,
-  FileText,
-  FileVideo,
-  Folder,
-  HardDrive,
+  Loader2,
   Pencil,
   RefreshCw,
   RotateCcw,
+  X,
 } from 'lucide-react'
 import { xunleiApi } from '../../api/endpoints'
 import { HttpError } from '../../api/client'
 import type {
   ContentRead,
-  XunleiFileCategory,
+  DownloadSummaryRead,
   XunleiPreviewRead,
   XunleiResourceFileRead,
 } from '../../api/types'
@@ -101,38 +100,103 @@ function createIdempotencyKey() {
   return `xunlei-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`
 }
 
-function categoryMeta(category: XunleiFileCategory): { label: string; className: string } {
-  if (category === 'main_video') {
-    return {
-      label: '主视频',
-      className: 'bg-[#5B4EFF]/25 text-indigo-200 border-[#5B4EFF]/45',
-    }
-  }
-  if (category === 'promo_or_small_video') {
-    return {
-      label: '小片段',
-      className: 'bg-amber-500/20 text-amber-200 border-amber-400/35',
-    }
-  }
-  return {
-    label: '杂项',
-    className: 'bg-slate-500/25 text-slate-300 border-slate-400/30',
-  }
-}
-
-function parentSubdir(file: XunleiResourceFileRead): string {
-  const rel = file.relative_path || ''
-  const slashIdx = Math.max(rel.lastIndexOf('/'), rel.lastIndexOf('\\'))
-  if (slashIdx <= 0) return ''
-  return rel.slice(0, slashIdx)
-}
-
 type XunleiPushPanelProps = {
   item: ContentRead
   onClose: () => void
 }
 
+function XunleiModalShell({
+  titleId,
+  freeBytes,
+  isBusy,
+  onClose,
+  children,
+}: {
+  titleId: string
+  freeBytes?: number | null
+  isBusy: boolean
+  onClose: () => void
+  children: ReactNode
+}) {
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = prevOverflow
+    }
+  }, [])
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return
+      if (isBusy) return
+      const activeEl = document.activeElement as HTMLElement | null
+      if (activeEl?.dataset.xunleiSubinput === 'true') {
+        return
+      }
+      event.preventDefault()
+      onClose()
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [isBusy, onClose])
+
+  if (typeof document === 'undefined') return null
+
+  return createPortal(
+    <div
+      data-xunlei-modal="true"
+      onClick={() => {
+        if (!isBusy) onClose()
+      }}
+      className="fixed inset-0 z-[48] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/55 backdrop-blur-sm animate-in fade-in duration-150"
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        onClick={(event) => event.stopPropagation()}
+        className="w-full sm:max-w-lg max-h-[86dvh] sm:max-h-[82vh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white/96 backdrop-blur-2xl text-slate-900 shadow-2xl border border-white/90 overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-200"
+      >
+        <div className="sm:hidden mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-slate-300/80" />
+
+        <div className="px-4 py-3.5 sm:px-6 sm:py-4 border-b border-slate-200/80 flex items-center justify-between gap-3 shrink-0">
+          <div className="min-w-0">
+            <h3
+              id={titleId}
+              className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900"
+            >
+              推送到迅雷
+            </h3>
+            {freeBytes != null ? (
+              <p className="mt-0.5 text-[0.72rem] font-semibold text-slate-500 tabular-nums">
+                NAS 剩余 {formatBytes(freeBytes)}
+              </p>
+            ) : null}
+          </div>
+
+          <button
+            type="button"
+            aria-label="关闭弹窗"
+            disabled={isBusy}
+            onClick={onClose}
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        {children}
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
 export function XunleiPushPanel({ item, onClose }: XunleiPushPanelProps) {
+  const [isBusy, setIsBusy] = useState(false)
+  const titleId = `xunlei-modal-title-${item.id}`
+
   const previewQuery = useQuery({
     queryKey: ['xunlei-preview', item.id],
     queryFn: () => xunleiApi.preview(item.id),
@@ -142,28 +206,19 @@ export function XunleiPushPanel({ item, onClose }: XunleiPushPanelProps) {
 
   if (previewQuery.isLoading) {
     return (
-      <div
-        className="mt-4 rounded-2xl border border-white/12 bg-white/[0.04] p-3.5 sm:p-4 space-y-3"
-        aria-live="polite"
-      >
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-xs font-bold text-indigo-200">
-            正在连接 NAS 迅雷解析磁力文件结构…
-          </p>
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-h-8 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[0.7rem] font-bold text-slate-200 hover:bg-white/20 transition-colors cursor-pointer"
-          >
-            收起
-          </button>
+      <XunleiModalShell titleId={titleId} isBusy={false} onClose={onClose}>
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 space-y-4" aria-live="polite">
+          <div className="flex items-center gap-2 text-xs font-semibold text-slate-600">
+            <Loader2 size={15} className="animate-spin text-[#5B4EFF]" />
+            <span>正在连接 NAS 迅雷解析磁力资源…</span>
+          </div>
+          <div className="animate-pulse space-y-2.5">
+            <div className="h-11 w-full rounded-2xl bg-slate-100" />
+            <div className="h-14 w-full rounded-2xl bg-slate-100" />
+            <div className="h-14 w-4/5 rounded-2xl bg-slate-100" />
+          </div>
         </div>
-        <div className="animate-pulse space-y-2.5">
-          <div className="h-10 w-full rounded-xl bg-white/10" />
-          <div className="h-11 w-full rounded-xl bg-white/12" />
-          <div className="h-11 w-4/5 rounded-xl bg-white/10" />
-        </div>
-      </div>
+      </XunleiModalShell>
     )
   }
 
@@ -173,47 +228,67 @@ export function XunleiPushPanel({ item, onClose }: XunleiPushPanelProps) {
         ? previewQuery.error.detail
         : '连接 NAS 迅雷预解析失败，请检查设置页迅雷服务状态'
     return (
-      <div
-        role="alert"
-        className="mt-4 rounded-2xl border border-rose-400/35 bg-rose-500/15 p-3.5 sm:p-4 space-y-3"
-      >
-        <div className="flex items-start gap-2.5 text-xs font-bold text-rose-200">
-          <AlertTriangle size={15} className="mt-0.5 shrink-0 text-rose-300" />
-          <div className="space-y-1">
-            <p>无法预解析磁力资源</p>
-            <p className="font-medium text-rose-200/85 leading-relaxed">{errMsg}</p>
+      <XunleiModalShell titleId={titleId} isBusy={false} onClose={onClose}>
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 space-y-4">
+          <div
+            role="alert"
+            className="rounded-2xl border border-rose-200 bg-rose-50/90 p-3.5 text-xs text-rose-700 space-y-1"
+          >
+            <div className="flex items-center gap-1.5 font-bold text-rose-800">
+              <AlertTriangle size={14} className="shrink-0 text-rose-600" />
+              <span>无法解析磁力资源</span>
+            </div>
+            <p className="leading-relaxed">{errMsg}</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void previewQuery.refetch()}
+              className="primary-button inline-flex flex-1 min-h-10 items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold"
+            >
+              <RefreshCw size={13} />
+              <span>重试解析</span>
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="quiet-button inline-flex min-h-10 items-center justify-center px-4 py-2 text-xs font-bold"
+            >
+              关闭
+            </button>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void previewQuery.refetch()}
-            className="min-h-9 inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/15 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-white hover:text-slate-900 transition-colors cursor-pointer"
-          >
-            <RefreshCw size={13} /> 重试解析
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-h-9 rounded-full border border-white/15 bg-transparent px-3.5 py-1.5 text-xs font-bold text-slate-300 hover:bg-white/10 transition-colors cursor-pointer"
-          >
-            收起
-          </button>
-        </div>
-      </div>
+      </XunleiModalShell>
     )
   }
 
-  return <XunleiPreviewForm key={previewQuery.data.content_id} item={item} preview={previewQuery.data} onClose={onClose} />
+  return (
+    <XunleiModalShell
+      titleId={titleId}
+      freeBytes={previewQuery.data.free_bytes}
+      isBusy={isBusy}
+      onClose={onClose}
+    >
+      <XunleiPreviewForm
+        key={previewQuery.data.content_id}
+        item={item}
+        preview={previewQuery.data}
+        onBusyChange={setIsBusy}
+        onClose={onClose}
+      />
+    </XunleiModalShell>
+  )
 }
 
 function XunleiPreviewForm({
   item,
   preview,
+  onBusyChange,
   onClose,
 }: {
   item: ContentRead
   preview: XunleiPreviewRead
+  onBusyChange: (busy: boolean) => void
   onClose: () => void
 }) {
   const queryClient = useQueryClient()
@@ -230,17 +305,27 @@ function XunleiPreviewForm({
   const [selectedIndexes, setSelectedIndexes] = useState<Set<number>>(
     () => new Set(preview.files.filter((file) => file.recommended).map((file) => file.file_index)),
   )
-  const [showPromo, setShowPromo] = useState(false)
-  const [showJunk, setShowJunk] = useState(false)
+  const [showFiltered, setShowFiltered] = useState(
+    () => preview.stats.main_video_count === 0 && preview.files.length > 0,
+  )
+  const [moreOpen, setMoreOpen] = useState(false)
   const [allowDuplicate, setAllowDuplicate] = useState(false)
   const [submitError, setSubmitError] = useState('')
+
+  const [localDownloadOverride, setLocalDownloadOverride] = useState<DownloadSummaryRead | null>(
+    null,
+  )
+  const [isEditingPostRename, setIsEditingPostRename] = useState(false)
+  const [postRenameTitle, setPostRenameTitle] = useState('')
+  const [postRenameError, setPostRenameError] = useState('')
 
   const rawBasePath = preview.default_download_path || '/downloads'
   const normalizedBasePath = rawBasePath.endsWith('/') ? rawBasePath : `${rawBasePath}/`
   const effectiveArchiveName = archiveName.trim() || defaultArchiveName || '未命名归档'
   const cleanStem = useMemo(() => sanitizeVideoStem(effectiveArchiveName), [effectiveArchiveName])
 
-  const existingDownload = preview.existing_download
+  const activeDownload = localDownloadOverride ?? item.download ?? preview.existing_download
+  const existingDownload = preview.existing_download ?? item.download ?? null
   const needsDuplicateConfirm =
     existingDownload != null &&
     existingDownload.phase !== 'error' &&
@@ -260,23 +345,9 @@ function XunleiPreviewForm({
     return pool.reduce((best, cur) => (cur.file_size > best.file_size ? cur : best), pool[0])
   }, [preview.files])
 
-  const allVideoIndexes = useMemo(
-    () =>
-      preview.files
-        .filter((file) => file.category === 'main_video' || file.category === 'promo_or_small_video')
-        .map((file) => file.file_index),
-    [preview.files],
-  )
-
   const visibleFiles = useMemo(
-    () =>
-      preview.files.filter(
-        (file) =>
-          file.category === 'main_video' ||
-          (showPromo && file.category === 'promo_or_small_video') ||
-          (showJunk && file.category === 'junk'),
-      ),
-    [preview.files, showJunk, showPromo],
+    () => preview.files.filter((file) => file.category === 'main_video' || showFiltered),
+    [preview.files, showFiltered],
   )
 
   const selectedFiles = useMemo(
@@ -292,7 +363,6 @@ function XunleiPreviewForm({
     [selectedFiles],
   )
 
-  // 计算已选视频文件的自动目标名与最终目标名（含用户单集微调）
   const selectedRenameTargets = useMemo(() => {
     const renameCandidates = selectedFiles.filter((file) => file.category !== 'junk')
     const pool = renameCandidates.length > 0 ? renameCandidates : selectedFiles
@@ -321,16 +391,6 @@ function XunleiPreviewForm({
     recommendedSet.size > 0 &&
     selectedIndexes.size === recommendedSet.size &&
     Array.from(recommendedSet).every((idx) => selectedIndexes.has(idx))
-
-  const isLargestSinglePreset =
-    largestVideoFile != null &&
-    selectedIndexes.size === 1 &&
-    selectedIndexes.has(largestVideoFile.file_index)
-
-  const isAllVideosPreset =
-    allVideoIndexes.length > 0 &&
-    selectedIndexes.size === allVideoIndexes.length &&
-    allVideoIndexes.every((idx) => selectedIndexes.has(idx))
 
   const toggleFile = (fileIndex: number) => {
     setSelectedIndexes((prev) => {
@@ -373,14 +433,49 @@ function XunleiPreviewForm({
   const selectLargestSingle = () => {
     if (!largestVideoFile) return
     setSelectedIndexes(new Set([largestVideoFile.file_index]))
-    if (largestVideoFile.category === 'promo_or_small_video') setShowPromo(true)
-    if (largestVideoFile.category === 'junk') setShowJunk(true)
+    if (largestVideoFile.category !== 'main_video') {
+      setShowFiltered(true)
+    }
   }
 
-  const selectAllVideos = () => {
-    setSelectedIndexes(new Set(allVideoIndexes))
-    if (preview.stats.promo_video_count > 0) setShowPromo(true)
-  }
+  const renameMutation = useMutation({
+    mutationFn: (targetArchiveName: string) =>
+      xunleiApi.rename(item.id, {
+        archive_name: (
+          targetArchiveName.trim() ||
+          archiveName.trim() ||
+          item.title_clean ||
+          activeDownload?.archive_name ||
+          ''
+        ).slice(0, 180),
+      }),
+    onSuccess: (res) => {
+      setPostRenameError('')
+      setIsEditingPostRename(false)
+      setLocalDownloadOverride(res.download)
+      queryClient.setQueryData<ContentRead>(['content', item.id], res.content)
+      queryClient.setQueriesData<ContentRead[]>(
+        { queryKey: ['feed'] },
+        (cached) => cached?.map((entry) => (entry.id === item.id ? res.content : entry)),
+      )
+      void queryClient.invalidateQueries({ queryKey: ['contents'] })
+      void queryClient.invalidateQueries({ queryKey: ['xunlei-preview', item.id] })
+
+      if (res.renamed && res.renamed_files.length > 0) {
+        const firstNew = res.renamed_files[0].new_name
+        const moreSuffix =
+          res.renamed_files.length > 1 ? ` 等 ${res.renamed_files.length} 个视频` : ''
+        push({ message: `已将视频重命名为：${firstNew}${moreSuffix}` })
+      } else {
+        push({ message: res.detail || '已更新视频重命名状态' })
+      }
+    },
+    onError: (err) => {
+      const msg = err instanceof HttpError ? err.detail : '重命名视频文件失败'
+      setPostRenameError(msg)
+      push({ message: msg })
+    },
+  })
 
   const downloadMutation = useMutation({
     mutationFn: async () => {
@@ -444,6 +539,11 @@ function XunleiPreviewForm({
     },
   })
 
+  const busy = downloadMutation.isPending || renameMutation.isPending
+  useEffect(() => {
+    onBusyChange(busy)
+  }, [busy, onBusyChange])
+
   const filteredOutCount = preview.stats.junk_count + preview.stats.promo_video_count
   const canSubmit =
     !downloadMutation.isPending &&
@@ -451,441 +551,439 @@ function XunleiPreviewForm({
     (!preview.resolved || selectedCount > 0) &&
     (!needsDuplicateConfirm || allowDuplicate)
 
-  const singleRenameFile =
-    selectedRenameTargets.pool.length === 1 ? selectedRenameTargets.pool[0] : null
-  const singleTargetName = singleRenameFile
-    ? selectedRenameTargets.finalMap.get(singleRenameFile.file_index) ?? ''
-    : ''
+  const renamedFiles = activeDownload?.renamed_files ?? []
+  const isRenamed = activeDownload?.rename_status === 'renamed' && renamedFiles.length > 0
+  const moreSummary = `${renameVideos ? '自动改名' : '原文件名'} · ${
+    createSubfolder ? '独立文件夹' : '默认目录'
+  }`
+
+  const startPostRenameEdit = () => {
+    setPostRenameError('')
+    setPostRenameTitle(
+      (archiveName.trim() || item.title_clean || activeDownload?.archive_name || '').slice(0, 180),
+    )
+    setIsEditingPostRename(true)
+  }
 
   return (
-    <div className="mt-4 space-y-4 rounded-2xl border border-white/12 bg-white/[0.05] p-3.5 sm:p-4.5">
-      {/* 区域 A · 归档命名对齐 */}
-      <div className="space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-200">
-            <Folder size={14} className="text-[#7C6CF7]" />
-            <span>归档名称与视频文件名对齐</span>
-          </div>
-          {preview.free_bytes != null ? (
-            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-0.5 text-[0.68rem] font-bold text-emerald-300 tabular-nums">
-              <HardDrive size={11} />
-              NAS 剩余 {formatBytes(preview.free_bytes)}
-            </span>
-          ) : null}
-        </div>
-
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-          <label className="sr-only" htmlFor={`archive-name-${item.id}`}>
-            归档名称
-          </label>
-          <input
-            id={`archive-name-${item.id}`}
-            type="text"
-            maxLength={180}
-            value={archiveName}
-            onChange={(event) => setArchiveName(event.target.value)}
-            placeholder="输入归档文件夹及视频标题名称"
-            className="min-h-10 flex-1 rounded-xl border border-white/20 bg-black/45 px-3.5 py-2 text-xs sm:text-sm font-semibold text-white placeholder:text-slate-500 outline-none transition-colors focus:border-[#7C6CF7] focus:bg-black/65"
-          />
-          <button
-            type="button"
-            disabled={archiveName === defaultArchiveName}
-            onClick={() => setArchiveName(defaultArchiveName)}
-            className="min-h-10 shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-[0.72rem] font-bold text-slate-200 hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-40 transition-colors cursor-pointer"
-          >
-            <RotateCcw size={12} /> 恢复默认标题
-          </button>
-        </div>
-
-        {preview.root_name && preview.root_name !== defaultArchiveName ? (
-          <p className="text-[0.68rem] text-slate-400 break-all">
-            原种子标识：<span className="font-mono text-slate-300">{preview.root_name}</span>
-          </p>
-        ) : null}
-
-        <div className="space-y-2 pt-0.5">
-          <label className="flex items-start sm:items-center gap-2.5 text-xs font-semibold text-slate-200 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={renameVideos}
-              onChange={(event) => setRenameVideos(event.target.checked)}
-              className="mt-0.5 sm:mt-0 h-4 w-4 shrink-0 rounded accent-[#5B4EFF] cursor-pointer"
-            />
-            <span>
-              下载完成后自动重命名视频文件（保留 .mp4 / .mkv / .avi / .ts 等原格式后缀，适配按文件名识别的播放器）
-            </span>
-          </label>
-
-          <label className="flex items-start sm:items-center gap-2.5 text-xs font-semibold text-slate-200 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={createSubfolder}
-              onChange={(event) => setCreateSubfolder(event.target.checked)}
-              className="mt-0.5 sm:mt-0 h-4 w-4 shrink-0 rounded accent-[#5B4EFF] cursor-pointer"
-            />
-            <span>在迅雷下载目录新建同名文件夹归档</span>
-          </label>
-        </div>
-
-        <div className="rounded-xl border border-white/10 bg-black/35 px-3 py-2.5 space-y-1.5 text-[0.68rem] sm:text-[0.72rem] text-slate-300 break-all leading-relaxed">
-          <p>
-            {createSubfolder ? (
-              <>
-                落盘路径预览：
-                <code className="font-mono text-indigo-200 font-semibold">
-                  {normalizedBasePath}
-                  {effectiveArchiveName}/
-                </code>
-              </>
-            ) : (
-              <>
-                直接存入默认目录{' '}
-                <code className="font-mono text-indigo-200 font-semibold">{normalizedBasePath}</code>
-                ，并将迅雷任务命名为「{effectiveArchiveName}」
-              </>
-            )}
-          </p>
-
-          {renameVideos ? (
-            preview.resolved ? (
-              singleRenameFile ? (
-                <p className="text-emerald-300 font-semibold">
-                  播放器显示文件名：
-                  <code className="font-mono text-emerald-200 font-bold">{singleTargetName}</code>
-                  <span className="ml-1.5 text-slate-400 font-normal">
-                    （原文件：{singleRenameFile.name}）
+    <>
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 space-y-4">
+        {/* 1. 已下载完成任务快捷改名横幅 */}
+        {activeDownload?.phase === 'complete' ? (
+          <div className="rounded-2xl border border-emerald-200/90 bg-emerald-50/75 px-3.5 py-2.5 space-y-2 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <CheckCircle2 size={14} className="shrink-0 text-emerald-600" />
+                <span className="shrink-0 font-bold text-emerald-900">已下载完成</span>
+                {isRenamed ? (
+                  <span className="truncate font-mono text-[0.7rem] text-emerald-700">
+                    · {renamedFiles[0].new_name}
+                    {renamedFiles.length > 1 ? ` 等${renamedFiles.length}个` : ''}
                   </span>
-                </p>
-              ) : selectedRenameTargets.pool.length >= 2 ? (
-                <p className="text-emerald-300 font-semibold tabular-nums">
-                  播放器显示文件名：
-                  <code className="font-mono text-emerald-200 font-bold">
-                    {selectedRenameTargets.finalMap.get(selectedRenameTargets.pool[0].file_index)}
-                  </code>
-                  {'、'}
-                  <code className="font-mono text-emerald-200 font-bold">
-                    {selectedRenameTargets.finalMap.get(selectedRenameTargets.pool[1].file_index)}
-                  </code>
-                  {selectedRenameTargets.pool.length > 2
-                    ? ` 等共 ${selectedRenameTargets.pool.length} 个视频（可在下方列表逐集微调）`
-                    : '（可在下方列表逐集微调）'}
-                </p>
-              ) : null
-            ) : (
-              <p className="text-emerald-300 font-semibold">
-                下载完成后将自动把包内视频重命名为「
-                <code className="font-mono text-emerald-200 font-bold">{cleanStem}</code>
-                」（自动保留原视频格式后缀，多视频追加序号）
-              </p>
-            )
-          ) : null}
-        </div>
-      </div>
+                ) : activeDownload.rename_status === 'failed' ? (
+                  <span className="text-[0.7rem] font-semibold text-rose-600">· 改名未成功</span>
+                ) : null}
+              </div>
 
-      {/* 区域 B · 文件解析列表 或 冷门磁力兜底 */}
-      {preview.resolved ? (
-        <div className="space-y-3 border-t border-white/10 pt-3.5">
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[0.72rem] text-slate-300 font-semibold">
-              <span className="tabular-nums">
-                共识别 <strong className="text-white">{preview.stats.main_video_count}</strong> 个主视频，已自动剔除{' '}
-                <strong className="text-amber-300">{filteredOutCount}</strong> 个杂项与疑似广告片段
-              </span>
-              <span className="text-[0.68rem] text-slate-400 tabular-nums">
-                种子总计 {formatBytes(preview.stats.total_bytes)}
-              </span>
+              {!isEditingPostRename ? (
+                <div className="flex items-center gap-1.5">
+                  {!isRenamed ? (
+                    <button
+                      type="button"
+                      disabled={renameMutation.isPending}
+                      onClick={() =>
+                        renameMutation.mutate(
+                          archiveName.trim() ||
+                            item.title_clean ||
+                            activeDownload.archive_name ||
+                            '',
+                        )
+                      }
+                      className="inline-flex min-h-7 items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-[0.7rem] font-bold text-white hover:bg-emerald-700 transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw
+                        size={11}
+                        className={renameMutation.isPending ? 'animate-spin' : ''}
+                      />
+                      <span>{renameMutation.isPending ? '改名中…' : '按标题重命名视频'}</span>
+                    </button>
+                  ) : null}
+
+                  <button
+                    type="button"
+                    disabled={renameMutation.isPending}
+                    onClick={startPostRenameEdit}
+                    className="inline-flex min-h-7 items-center gap-1 rounded-full border border-emerald-300/80 bg-white/80 px-2.5 py-1 text-[0.7rem] font-bold text-emerald-800 hover:bg-white transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <Pencil size={10} />
+                    <span>改名</span>
+                  </button>
+                </div>
+              ) : null}
             </div>
 
-            {preview.stats.main_video_count > 1 ? (
-              <div className="flex items-center gap-2 rounded-xl border border-amber-400/35 bg-amber-500/15 px-3 py-2 text-xs font-bold text-amber-200">
-                <AlertTriangle size={14} className="shrink-0 text-amber-300" />
-                <span>包内含多个视频文件，请确认要下载的剧集或版本</span>
+            {isEditingPostRename ? (
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  data-xunlei-subinput="true"
+                  maxLength={180}
+                  value={postRenameTitle}
+                  onChange={(event) => setPostRenameTitle(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && postRenameTitle.trim()) {
+                      event.preventDefault()
+                      renameMutation.mutate(postRenameTitle)
+                    } else if (event.key === 'Escape') {
+                      event.preventDefault()
+                      event.stopPropagation()
+                      setIsEditingPostRename(false)
+                    }
+                  }}
+                  placeholder="输入新的视频文件名标题（自动保留原后缀）"
+                  className="min-h-8 flex-1 rounded-xl border border-emerald-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#5B4EFF]"
+                />
+                <button
+                  type="button"
+                  disabled={renameMutation.isPending || !postRenameTitle.trim()}
+                  onClick={() => renameMutation.mutate(postRenameTitle)}
+                  className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-xl bg-emerald-600 px-2.5 py-1 text-[0.7rem] font-bold text-white hover:bg-emerald-700 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <Check size={12} />
+                  <span>{renameMutation.isPending ? '改名中…' : '确认'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={renameMutation.isPending}
+                  onClick={() => setIsEditingPostRename(false)}
+                  className="inline-flex min-h-8 shrink-0 items-center rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-[0.7rem] font-semibold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                >
+                  取消
+                </button>
               </div>
             ) : null}
-          </div>
 
-          {/* 快捷选择胶囊按钮组 */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={selectRecommended}
-              className={`min-h-9 rounded-full border px-3 py-1 text-[0.7rem] sm:text-xs font-bold tabular-nums transition-colors cursor-pointer ${
-                isRecommendedPreset
-                  ? 'border-[#7C6CF7] bg-[#5B4EFF] text-white'
-                  : 'border-white/15 bg-white/10 text-slate-200 hover:bg-white/20'
-              }`}
-            >
-              推荐主视频 ({preview.stats.main_video_count})
-            </button>
-
-            <button
-              type="button"
-              onClick={selectLargestSingle}
-              disabled={!largestVideoFile}
-              className={`min-h-9 rounded-full border px-3 py-1 text-[0.7rem] sm:text-xs font-bold transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
-                isLargestSinglePreset
-                  ? 'border-[#7C6CF7] bg-[#5B4EFF] text-white'
-                  : 'border-white/15 bg-white/10 text-slate-200 hover:bg-white/20'
-              }`}
-            >
-              仅最大单文件
-            </button>
-
-            <button
-              type="button"
-              onClick={selectAllVideos}
-              disabled={allVideoIndexes.length === 0}
-              className={`min-h-9 rounded-full border px-3 py-1 text-[0.7rem] sm:text-xs font-bold tabular-nums transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
-                isAllVideosPreset
-                  ? 'border-[#7C6CF7] bg-[#5B4EFF] text-white'
-                  : 'border-white/15 bg-white/10 text-slate-200 hover:bg-white/20'
-              }`}
-            >
-              全部视频 ({preview.stats.main_video_count + preview.stats.promo_video_count})
-            </button>
-
-            {preview.stats.promo_video_count > 0 ? (
-              <button
-                type="button"
-                onClick={() => setShowPromo((prev) => !prev)}
-                className={`min-h-9 inline-flex items-center gap-1 rounded-full border px-3 py-1 text-[0.7rem] sm:text-xs font-semibold tabular-nums transition-colors cursor-pointer ${
-                  showPromo
-                    ? 'border-amber-400/50 bg-amber-500/20 text-amber-200'
-                    : 'border-white/12 bg-black/30 text-slate-300 hover:bg-white/10'
-                }`}
-              >
-                <span>显示小片段/疑似广告 ({preview.stats.promo_video_count})</span>
-                {showPromo ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-              </button>
+            {postRenameError ? (
+              <p role="alert" className="text-[0.7rem] font-semibold text-rose-600">
+                {postRenameError}
+              </p>
             ) : null}
+          </div>
+        ) : activeDownload?.phase === 'error' && activeDownload.error_message ? (
+          <div className="rounded-2xl border border-rose-200 bg-rose-50/80 px-3.5 py-2 text-xs font-medium text-rose-700 truncate">
+            上次下载异常：{activeDownload.error_message}
+          </div>
+        ) : null}
 
-            {preview.stats.junk_count > 0 ? (
+        {/* 2. 保存名称 */}
+        <div className="space-y-1.5">
+          <label
+            htmlFor={`archive-name-${item.id}`}
+            className="block text-xs font-bold text-slate-700"
+          >
+            保存名称
+          </label>
+          <div className="relative flex items-center">
+            <input
+              id={`archive-name-${item.id}`}
+              type="text"
+              maxLength={180}
+              value={archiveName}
+              onChange={(event) => setArchiveName(event.target.value)}
+              placeholder="输入归档与视频标题名称"
+              className={`min-h-11 w-full rounded-2xl border border-slate-200/90 bg-slate-50/80 px-3.5 py-2 text-sm font-semibold text-slate-900 placeholder:text-slate-400 outline-none transition-colors focus:border-[#5B4EFF] focus:bg-white ${
+                archiveName !== defaultArchiveName ? 'pr-10' : ''
+              }`}
+            />
+            {archiveName !== defaultArchiveName ? (
               <button
                 type="button"
-                onClick={() => setShowJunk((prev) => !prev)}
-                className={`min-h-9 inline-flex items-center gap-1 rounded-full border px-3 py-1 text-[0.7rem] sm:text-xs font-semibold tabular-nums transition-colors cursor-pointer ${
-                  showJunk
-                    ? 'border-slate-300/50 bg-white/15 text-white'
-                    : 'border-white/12 bg-black/30 text-slate-400 hover:bg-white/10'
-                }`}
+                title="恢复默认标题"
+                aria-label="恢复默认标题"
+                onClick={() => setArchiveName(defaultArchiveName)}
+                className="absolute right-1.5 inline-flex h-8 w-8 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 transition-colors cursor-pointer"
               >
-                <span>显示无用杂项文件 ({preview.stats.junk_count})</span>
-                {showJunk ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                <RotateCcw size={14} />
               </button>
             ) : null}
           </div>
+        </div>
 
-          {/* 文件列表 */}
-          {visibleFiles.length > 0 ? (
-            <div className="max-h-64 overflow-y-auto rounded-xl border border-white/10 bg-black/40 divide-y divide-white/8">
-              {visibleFiles.map((file) => {
-                const checked = selectedIndexes.has(file.file_index)
-                const cat = categoryMeta(file.category)
-                const subDir = parentSubdir(file)
-                const checkboxId = `xunlei-file-${item.id}-${file.file_index}`
-                const computedTarget = selectedRenameTargets.finalMap.get(file.file_index)
-                const autoTarget = selectedRenameTargets.autoMap.get(file.file_index) ?? ''
-                const isEditingCustom = editingIndexes.has(file.file_index)
-                const hasCustomValue = Boolean(customFileNames[file.file_index]?.trim())
+        {/* 3. 文件选择 或 1行兜底说明 */}
+        {preview.resolved ? (
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-bold text-slate-700 tabular-nums">
+                已选 {selectedCount} 个文件 · {formatBytes(selectedBytes)}
+              </span>
 
-                return (
-                  <div
-                    key={file.file_index}
-                    className={`flex items-start gap-2.5 px-3 py-2.5 text-xs transition-colors ${
-                      checked ? 'bg-[#5B4EFF]/15 hover:bg-[#5B4EFF]/22' : 'hover:bg-white/[0.05]'
+              <div className="flex items-center gap-3">
+                {preview.stats.main_video_count > 1 && largestVideoFile ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      isRecommendedPreset ? selectLargestSingle() : selectRecommended()
+                    }
+                    className="font-bold text-[#5B4EFF] hover:text-[#483AE7] transition-colors cursor-pointer"
+                  >
+                    {isRecommendedPreset ? '仅最大文件' : '全选主视频'}
+                  </button>
+                ) : null}
+
+                {filteredOutCount > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowFiltered((prev) => !prev)}
+                    className={`font-semibold tabular-nums transition-colors cursor-pointer ${
+                      showFiltered
+                        ? 'text-[#5B4EFF] font-bold'
+                        : 'text-slate-500 hover:text-slate-800'
                     }`}
                   >
-                    <input
-                      id={checkboxId}
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => toggleFile(file.file_index)}
-                      className="mt-0.5 h-4 w-4 shrink-0 rounded accent-[#5B4EFF] cursor-pointer"
-                    />
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <label
-                        htmlFor={checkboxId}
-                        className="flex items-center gap-1.5 cursor-pointer select-none"
-                      >
-                        {file.category === 'junk' ? (
-                          <FileText size={13} className="shrink-0 text-slate-400" />
-                        ) : (
-                          <FileVideo
-                            size={13}
-                            className={`shrink-0 ${
-                              file.category === 'main_video' ? 'text-indigo-300' : 'text-amber-300'
-                            }`}
-                          />
-                        )}
-                        <span className="break-all font-semibold text-slate-100 leading-snug">
-                          {file.name}
-                        </span>
-                      </label>
+                    {showFiltered
+                      ? `收起已过滤 (${filteredOutCount})`
+                      : `显示已过滤 (${filteredOutCount})`}
+                  </button>
+                ) : null}
+              </div>
+            </div>
 
-                      {subDir || (file.reason && file.category !== 'main_video') ? (
-                        <p className="text-[0.66rem] text-slate-400 break-all">
-                          {subDir ? `子目录：${subDir}` : ''}
-                          {subDir && file.reason && file.category !== 'main_video' ? ' · ' : ''}
-                          {file.reason && file.category !== 'main_video' ? file.reason : ''}
-                        </p>
-                      ) : null}
+            {visibleFiles.length > 0 ? (
+              <div className="max-h-56 sm:max-h-64 overflow-y-auto rounded-2xl border border-slate-200/80 bg-slate-50/70 divide-y divide-slate-200/70">
+                {visibleFiles.map((file) => {
+                  const checked = selectedIndexes.has(file.file_index)
+                  return (
+                    <label
+                      key={file.file_index}
+                      className={`flex items-center gap-2.5 px-3.5 py-2.5 cursor-pointer select-none transition-colors ${
+                        checked
+                          ? 'bg-[#5B4EFF]/[0.06] hover:bg-[#5B4EFF]/[0.1]'
+                          : 'hover:bg-white/80'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleFile(file.file_index)}
+                        className="h-4 w-4 shrink-0 rounded accent-[#5B4EFF] cursor-pointer"
+                      />
 
-                      {checked && renameVideos && computedTarget ? (
-                        isEditingCustom ? (
-                          <div className="pt-0.5 flex flex-wrap sm:flex-nowrap items-center gap-1.5">
-                            <input
-                              type="text"
-                              maxLength={180}
-                              value={customFileNames[file.file_index] ?? ''}
-                              onChange={(event) =>
-                                setCustomFileNames((prev) => ({
-                                  ...prev,
-                                  [file.file_index]: event.target.value,
-                                }))
-                              }
-                              onKeyDown={(event) => {
-                                if (event.key === 'Enter' || event.key === 'Escape') {
-                                  event.preventDefault()
-                                  closeCustomEditor(file.file_index)
-                                }
-                              }}
-                              placeholder={autoTarget}
-                              aria-label={`自定义 ${file.name} 的目标文件名`}
-                              className="min-h-8 flex-1 rounded-lg border border-[#7C6CF7]/60 bg-black/60 px-2.5 py-1 text-[0.7rem] font-semibold text-white placeholder:text-slate-500 outline-none focus:border-[#7C6CF7]"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => closeCustomEditor(file.file_index)}
-                              className="min-h-8 inline-flex items-center gap-1 rounded-lg border border-emerald-400/40 bg-emerald-500/20 px-2.5 py-1 text-[0.68rem] font-bold text-emerald-200 hover:bg-emerald-500/35 transition-colors cursor-pointer"
-                            >
-                              <Check size={11} /> 确定
-                            </button>
-                            {hasCustomValue ? (
-                              <button
-                                type="button"
-                                onClick={() => resetCustomFileName(file.file_index)}
-                                className="min-h-8 rounded-lg border border-white/15 bg-white/10 px-2 py-1 text-[0.68rem] font-semibold text-slate-300 hover:bg-white/20 transition-colors cursor-pointer"
-                              >
-                                自动编号
-                              </button>
-                            ) : null}
-                          </div>
-                        ) : (
-                          <div className="flex flex-wrap items-center gap-2 text-[0.68rem]">
-                            <span className="text-emerald-300 font-semibold break-all">
-                              下载后改名为：
-                              <code className="font-mono text-emerald-200 font-bold">
-                                {computedTarget}
-                              </code>
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => openCustomEditor(file.file_index)}
-                              className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-[0.64rem] font-bold text-indigo-200 hover:bg-white/20 transition-colors cursor-pointer"
-                            >
-                              <Pencil size={10} /> 微调文件名
-                            </button>
-                            {hasCustomValue ? (
-                              <button
-                                type="button"
-                                onClick={() => resetCustomFileName(file.file_index)}
-                                className="text-[0.64rem] font-semibold text-slate-400 hover:text-slate-200 cursor-pointer"
-                              >
-                                恢复默认
-                              </button>
-                            ) : null}
-                          </div>
-                        )
-                      ) : null}
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2 pl-1">
-                      <span
-                        className={`rounded-full border px-2 py-0.5 text-[0.64rem] font-bold ${cat.className}`}
-                      >
-                        {cat.label}
+                      <span className="min-w-0 flex-1 text-xs sm:text-sm font-semibold text-slate-800 line-clamp-2 break-all leading-snug">
+                        {file.name}
                       </span>
-                      <span className="w-16 text-right font-mono text-[0.7rem] font-semibold text-slate-200 tabular-nums">
+
+                      {file.category === 'promo_or_small_video' ? (
+                        <span className="shrink-0 rounded-md bg-amber-100 px-1.5 py-0.5 text-[0.65rem] font-bold text-amber-700">
+                          小片段
+                        </span>
+                      ) : file.category === 'junk' ? (
+                        <span className="shrink-0 rounded-md bg-slate-200/80 px-1.5 py-0.5 text-[0.65rem] font-bold text-slate-600">
+                          杂项
+                        </span>
+                      ) : null}
+
+                      <span className="shrink-0 font-mono text-[0.72rem] font-semibold text-slate-500 tabular-nums">
                         {formatBytes(file.file_size)}
                       </span>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          ) : (
-            <div className="rounded-xl border border-white/10 bg-black/35 p-3.5 text-xs text-slate-300">
-              当前未筛出达标主视频文件，可点击上方展开按钮查看小片段或杂项文件并手动勾选。
-            </div>
-          )}
-        </div>
-      ) : (
-        <div className="space-y-2 border-t border-white/10 pt-3.5">
-          <div className="flex items-start gap-2.5 rounded-xl border border-amber-400/35 bg-amber-500/15 p-3 text-xs text-amber-100">
-            <AlertTriangle size={15} className="mt-0.5 shrink-0 text-amber-300" />
-            <div className="space-y-1">
-              <p className="font-bold">暂未命中磁力元数据缓存</p>
-              <p className="text-[0.72rem] text-amber-100/85 leading-relaxed">
-                {preview.fallback_reason || '当前磁力暂无元数据缓存，无法预读内部文件列表'}
-                。您仍可确认上方归档名称并将整条磁力直接推送至 NAS 迅雷后台寻源下载。
-              </p>
-            </div>
+                    </label>
+                  )
+                })}
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-3 text-xs text-slate-500">
+                未匹配到默认主视频，可点击右上角显示已过滤文件手动勾选。
+              </div>
+            )}
           </div>
-        </div>
-      )}
+        ) : (
+          <div className="flex items-center gap-2 rounded-2xl border border-amber-200/80 bg-amber-50/75 px-3.5 py-2.5 text-xs font-medium text-amber-800">
+            <AlertTriangle size={14} className="shrink-0 text-amber-600" />
+            <span className="line-clamp-2">
+              暂未命中磁力元数据缓存，将直接推送整条磁力至迅雷后台寻源下载。
+            </span>
+          </div>
+        )}
 
-      {/* 已有任务防重提示 */}
-      {needsDuplicateConfirm && existingDownload ? (
-        <div className="rounded-xl border border-amber-400/35 bg-amber-500/12 p-3 space-y-2 text-xs">
-          <div className="flex items-center gap-1.5 font-bold text-amber-200">
-            <CheckCircle2 size={14} className="shrink-0 text-amber-300" />
-            <span>该资源已存在关联的迅雷任务（归档：{existingDownload.archive_name || '默认名称'}）</span>
-          </div>
-          <label className="flex items-center gap-2 font-semibold text-slate-200 cursor-pointer select-none">
+        {/* 4. 折叠「更多设置」（默认收起） */}
+        <div className="space-y-2">
+          <button
+            type="button"
+            aria-expanded={moreOpen}
+            onClick={() => setMoreOpen((prev) => !prev)}
+            className="flex w-full items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/60 px-3.5 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-100/80 transition-colors cursor-pointer"
+          >
+            <span>更多设置</span>
+            <span className="inline-flex items-center gap-1.5 font-medium text-slate-500">
+              <span>{moreSummary}</span>
+              {moreOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+            </span>
+          </button>
+
+          {moreOpen ? (
+            <div className="rounded-2xl border border-slate-200/80 bg-slate-50/55 p-3.5 space-y-2.5 text-xs">
+              <label className="flex items-center gap-2.5 font-semibold text-slate-700 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={renameVideos}
+                  onChange={(event) => setRenameVideos(event.target.checked)}
+                  className="h-4 w-4 shrink-0 rounded accent-[#5B4EFF] cursor-pointer"
+                />
+                <span>下载后自动重命名视频</span>
+              </label>
+
+              <label className="flex items-center gap-2.5 font-semibold text-slate-700 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={createSubfolder}
+                  onChange={(event) => setCreateSubfolder(event.target.checked)}
+                  className="h-4 w-4 shrink-0 rounded accent-[#5B4EFF] cursor-pointer"
+                />
+                <span>新建同名归档文件夹</span>
+              </label>
+
+              <p
+                className="truncate font-mono text-[0.7rem] text-slate-500"
+                title={`${normalizedBasePath}${createSubfolder ? `${effectiveArchiveName}/` : ''}`}
+              >
+                路径：{normalizedBasePath}
+                {createSubfolder ? `${effectiveArchiveName}/` : ''}
+              </p>
+
+              {renameVideos && preview.resolved && selectedRenameTargets.pool.length > 0 ? (
+                <div className="pt-2 border-t border-slate-200/70 space-y-1.5">
+                  <p className="text-[0.7rem] font-bold text-slate-500">单集文件名微调</p>
+                  {selectedRenameTargets.pool.map((file) => {
+                    const computedTarget =
+                      selectedRenameTargets.finalMap.get(file.file_index) ?? ''
+                    const autoTarget = selectedRenameTargets.autoMap.get(file.file_index) ?? ''
+                    const isEditingCustom = editingIndexes.has(file.file_index)
+                    const hasCustomValue = Boolean(customFileNames[file.file_index]?.trim())
+
+                    return isEditingCustom ? (
+                      <div key={file.file_index} className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          data-xunlei-subinput="true"
+                          maxLength={180}
+                          value={customFileNames[file.file_index] ?? ''}
+                          onChange={(event) =>
+                            setCustomFileNames((prev) => ({
+                              ...prev,
+                              [file.file_index]: event.target.value,
+                            }))
+                          }
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter') {
+                              event.preventDefault()
+                              closeCustomEditor(file.file_index)
+                            } else if (event.key === 'Escape') {
+                              event.preventDefault()
+                              event.stopPropagation()
+                              closeCustomEditor(file.file_index)
+                            }
+                          }}
+                          placeholder={autoTarget}
+                          aria-label={`自定义 ${file.name} 的目标文件名`}
+                          className="min-h-8 flex-1 rounded-xl border border-slate-300 bg-white px-2.5 py-1 text-[0.72rem] font-semibold text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#5B4EFF]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => closeCustomEditor(file.file_index)}
+                          className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-xl bg-[#5B4EFF] px-2.5 py-1 text-[0.7rem] font-bold text-white hover:bg-[#483AE7] transition-colors cursor-pointer"
+                        >
+                          <Check size={11} />
+                          <span>确定</span>
+                        </button>
+                        {hasCustomValue ? (
+                          <button
+                            type="button"
+                            onClick={() => resetCustomFileName(file.file_index)}
+                            className="inline-flex min-h-8 shrink-0 items-center rounded-xl border border-slate-200 bg-white px-2 py-1 text-[0.7rem] font-semibold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                          >
+                            恢复
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <div
+                        key={file.file_index}
+                        className="flex items-center justify-between gap-2 text-[0.72rem]"
+                      >
+                        <code
+                          className="min-w-0 flex-1 truncate font-mono font-semibold text-slate-700"
+                          title={computedTarget}
+                        >
+                          {computedTarget}
+                        </code>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openCustomEditor(file.file_index)}
+                            className="inline-flex items-center gap-1 text-[0.68rem] font-bold text-[#5B4EFF] hover:text-[#483AE7] cursor-pointer"
+                          >
+                            <Pencil size={10} />
+                            <span>微调</span>
+                          </button>
+                          {hasCustomValue ? (
+                            <button
+                              type="button"
+                              onClick={() => resetCustomFileName(file.file_index)}
+                              className="text-[0.68rem] font-semibold text-slate-400 hover:text-slate-700 cursor-pointer"
+                            >
+                              恢复
+                            </button>
+                          ) : null}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+
+        {/* 5. 已有任务确认 */}
+        {needsDuplicateConfirm ? (
+          <label className="flex items-center gap-2.5 rounded-2xl border border-amber-200/90 bg-amber-50/80 px-3.5 py-2.5 text-xs font-semibold text-amber-900 cursor-pointer select-none">
             <input
               type="checkbox"
               checked={allowDuplicate}
               onChange={(event) => setAllowDuplicate(event.target.checked)}
-              className="h-4 w-4 rounded accent-[#5B4EFF] cursor-pointer"
+              className="h-4 w-4 shrink-0 rounded accent-[#5B4EFF] cursor-pointer"
             />
-            <span>允许重新创建下载任务</span>
+            <span className="truncate">已有下载记录，仍重新推送</span>
           </label>
-        </div>
-      ) : null}
+        ) : null}
 
-      {submitError ? (
-        <p
-          role="alert"
-          className="rounded-xl border border-rose-400/40 bg-rose-500/15 px-3 py-2 text-xs font-bold text-rose-200"
-        >
-          {submitError}
-        </p>
-      ) : null}
+        {submitError ? (
+          <p
+            role="alert"
+            className="rounded-2xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-bold text-rose-600"
+          >
+            {submitError}
+          </p>
+        ) : null}
+      </div>
 
-      {/* 底部操作栏 */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-white/10 pt-3">
+      {/* Sticky Footer */}
+      <div className="shrink-0 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4 border-t border-slate-200/80 bg-white/95">
         <button
           type="button"
           disabled={!canSubmit}
           onClick={() => downloadMutation.mutate()}
-          className="primary-button inline-flex flex-1 sm:flex-initial items-center justify-center gap-2 px-5 py-2.5 text-xs sm:text-sm font-bold tabular-nums disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:transform-none"
+          className="primary-button inline-flex w-full min-h-11 items-center justify-center gap-2 px-5 py-2.5 text-sm font-bold tabular-nums disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:transform-none"
         >
-          <Download size={15} className="shrink-0" />
-          {downloadMutation.isPending
-            ? '正在推送至迅雷…'
-            : preview.resolved
-              ? `确认推送 (${selectedCount} 个文件 · ${formatBytes(selectedBytes)})`
-              : '整条磁力直接推送（后台寻源）'}
-        </button>
-
-        <button
-          type="button"
-          onClick={onClose}
-          disabled={downloadMutation.isPending}
-          className="min-h-[42px] rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs font-bold text-slate-200 hover:bg-white hover:text-slate-900 transition-colors cursor-pointer disabled:opacity-50"
-        >
-          收起
+          <Download size={16} className="shrink-0" />
+          <span>
+            {downloadMutation.isPending
+              ? '推送中…'
+              : preview.resolved
+                ? `确认推送 (${formatBytes(selectedBytes)})`
+                : '确认推送磁力'}
+          </span>
         </button>
       </div>
-    </div>
+    </>
   )
 }
