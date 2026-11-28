@@ -17,10 +17,19 @@ from .training import create_snapshot
 
 
 class PredictionWorker:
-    def __init__(self, worker_id: str | None = None, batch_size: int = 16, predictor_factory=None):
+    def __init__(
+        self,
+        worker_id: str | None = None,
+        batch_size: int = 16,
+        predictor_factory=None,
+        xunlei_client_factory=None,
+    ):
         self.worker_id = worker_id or socket.gethostname()
         self.batch_size = batch_size
         self.predictor_factory = predictor_factory
+        self.xunlei_client_factory = xunlei_client_factory
+        self.xunlei_sync_interval = 15.0
+        self._last_xunlei_sync_at = 0.0
         self.manager = ModelManager()
 
     def _heartbeat(self, session, model_version: str = '') -> None:
@@ -194,17 +203,54 @@ class PredictionWorker:
             session.commit()
         progress.close()
 
+    def _maybe_sync_xunlei(self, session) -> None:
+        now_mono = time.monotonic()
+        if now_mono - self._last_xunlei_sync_at < self.xunlei_sync_interval:
+            return
+        self._last_xunlei_sync_at = now_mono
+        try:
+            from .config import get_settings
+            from .models import XunleiDownload
+            from .xunlei_service import sync_xunlei_tasks
+
+            if not (get_settings().xunlei_url or '').strip():
+                return
+            has_pending = session.scalar(
+                select(XunleiDownload.id)
+                .where(
+                    or_(
+                        XunleiDownload.phase.in_(('pending', 'running', 'paused')),
+                        and_(
+                            XunleiDownload.phase == 'complete',
+                            XunleiDownload.rename_videos.is_(True),
+                            XunleiDownload.rename_status == 'waiting',
+                        ),
+                    )
+                )
+                .limit(1)
+            )
+            if not has_pending:
+                return
+            client = self.xunlei_client_factory() if callable(self.xunlei_client_factory) else None
+            sync_xunlei_tasks(session, client=client)
+        except Exception as exc:
+            session.rollback()
+            print(f'[worker] 迅雷巡检同步异常（已忽略）: {exc}')
+
     def run_once(self) -> bool:
         with SessionLocal() as session:
             export_jobs = self._claim_batch(session, 'export_training_snapshot')
             if export_jobs:
                 self.process_export_jobs(session, export_jobs)
+                self._maybe_sync_xunlei(session)
                 return True
             jobs = self._claim_batch(session, 'predict')
             if not jobs:
                 self._heartbeat(session)
+                self._maybe_sync_xunlei(session)
                 return False
             self.process_predict_jobs(session, jobs)
+            self._maybe_sync_xunlei(session)
             return True
 
 

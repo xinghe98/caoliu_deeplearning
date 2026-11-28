@@ -46,6 +46,7 @@ from .models import (
     User,
     ViewEvent,
     WorkerHeartbeat,
+    XunleiDownload,
     utcnow,
 )
 from .schemas import (
@@ -72,6 +73,13 @@ from .schemas import (
     TrainingSnapshotRead,
     TrainingStatusRead,
     WatchedUpdate,
+    XunleiDownloadCreate,
+    XunleiDownloadResult,
+    XunleiHealthRead,
+    XunleiPreviewRead,
+    XunleiRenameRequest,
+    XunleiRenameResult,
+    XunleiSyncResult,
 )
 from .services import (
     build_content_key_and_group,
@@ -97,6 +105,15 @@ from .services import (
     watched_exists_clause,
 )
 from .training import create_snapshot
+from .xunlei_client import XunleiClient
+from .xunlei_service import (
+    create_content_download,
+    get_xunlei_client_optional,
+    get_xunlei_status,
+    preview_content_magnet,
+    rename_content_download,
+    sync_xunlei_tasks,
+)
 
 
 _web_model_manager = ModelManager()
@@ -349,12 +366,20 @@ def list_contents(
     unlabeled: bool = False,
     watched: bool = False,
     status: str | None = None,
+    download_filter: str | None = None,
     q: str | None = None,
     limit: int = 24,
     cursor: str | None = None,
     session: Session = Depends(get_session),
     _user: User = Depends(require_user),
 ):
+    if download_filter is not None and download_filter not in {
+        'any',
+        'complete',
+        'unwatched_complete',
+        'active',
+    }:
+        raise HTTPException(status_code=422, detail='不支持的下载筛选条件')
     limit = min(max(limit, 1), 100)
     # 喜欢/不喜欢：最近标注优先；全部：模型分；未标注/已看过：入库时间
     sort_by_label_time = label in (0, 1) and not unlabeled and not watched
@@ -398,6 +423,39 @@ def list_contents(
         query = query.where(~watched_exists_clause())
     if status:
         query = query.where(ContentItem.status == status)
+
+    if download_filter == 'any':
+        query = query.where(
+            exists(select(XunleiDownload.id).where(XunleiDownload.content_id == ContentItem.id))
+        )
+    elif download_filter == 'complete':
+        query = query.where(
+            exists(
+                select(XunleiDownload.id).where(
+                    XunleiDownload.content_id == ContentItem.id,
+                    XunleiDownload.phase == 'complete',
+                )
+            )
+        )
+    elif download_filter == 'unwatched_complete':
+        query = query.where(
+            exists(
+                select(XunleiDownload.id).where(
+                    XunleiDownload.content_id == ContentItem.id,
+                    XunleiDownload.phase == 'complete',
+                )
+            )
+        )
+        query = query.where(~watched_exists_clause())
+    elif download_filter == 'active':
+        query = query.where(
+            exists(
+                select(XunleiDownload.id).where(
+                    XunleiDownload.content_id == ContentItem.id,
+                    XunleiDownload.phase.in_(('pending', 'running', 'paused')),
+                )
+            )
+        )
 
     for token in parse_search_tokens(q):
         pattern = f'%{token}%'
@@ -639,6 +697,100 @@ def content_event(
         session.add(ViewEvent(content_id=content_id, event_type=payload.event_type))
     session.commit()
     return Response(status_code=204)
+
+
+@app.get('/api/v1/xunlei/status', response_model=XunleiHealthRead)
+def xunlei_status(
+    session: Session = Depends(get_session),
+    _user: User = Depends(require_user),
+    xunlei_client: XunleiClient | None = Depends(get_xunlei_client_optional),
+):
+    return get_xunlei_status(session, client=xunlei_client)
+
+
+@app.post('/api/v1/xunlei/sync', response_model=XunleiSyncResult)
+def xunlei_sync(
+    session: Session = Depends(get_session),
+    _user: User = Depends(require_user),
+    _: None = Depends(enforce_csrf),
+    xunlei_client: XunleiClient | None = Depends(get_xunlei_client_optional),
+):
+    return sync_xunlei_tasks(session, client=xunlei_client)
+
+
+@app.post('/api/v1/contents/{content_id}/xunlei/preview', response_model=XunleiPreviewRead)
+def xunlei_preview(
+    content_id: str,
+    session: Session = Depends(get_session),
+    _user: User = Depends(require_user),
+    _: None = Depends(enforce_csrf),
+    xunlei_client: XunleiClient | None = Depends(get_xunlei_client_optional),
+):
+    content = get_content_or_404(session, content_id)
+    return preview_content_magnet(session, content, client=xunlei_client)
+
+
+@app.post('/api/v1/contents/{content_id}/xunlei/download', response_model=XunleiDownloadResult)
+def xunlei_download(
+    content_id: str,
+    payload: XunleiDownloadCreate | None = Body(default=None),
+    session: Session = Depends(get_session),
+    user: User = Depends(require_user),
+    _: None = Depends(enforce_csrf),
+    idempotency_key: str | None = Header(default=None, alias='Idempotency-Key'),
+    xunlei_client: XunleiClient | None = Depends(get_xunlei_client_optional),
+):
+    request_payload = payload or XunleiDownloadCreate()
+    request_hash = request_body_hash({
+        'method': 'POST',
+        'path': f'/api/v1/contents/{content_id}/xunlei/download',
+        'body': request_payload.model_dump(),
+    })
+    if idempotency_key:
+        existing = get_idempotent_response(session, user.id, idempotency_key, request_hash)
+        if existing:
+            return XunleiDownloadResult.model_validate(existing.response_body)
+
+    content = get_content_or_404(session, content_id)
+    result = create_content_download(session, content, request_payload, client=xunlei_client)
+    if idempotency_key:
+        save_idempotent_response(
+            session,
+            user.id,
+            idempotency_key,
+            request_hash,
+            200,
+            result.model_dump(mode='json'),
+        )
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        if not idempotency_key:
+            raise
+        existing = get_idempotent_response(session, user.id, idempotency_key, request_hash)
+        if existing is None:
+            raise
+        return XunleiDownloadResult.model_validate(existing.response_body)
+    return result
+
+
+@app.post('/api/v1/contents/{content_id}/xunlei/rename', response_model=XunleiRenameResult)
+def xunlei_rename(
+    content_id: str,
+    payload: XunleiRenameRequest | None = Body(default=None),
+    session: Session = Depends(get_session),
+    _user: User = Depends(require_user),
+    _: None = Depends(enforce_csrf),
+    xunlei_client: XunleiClient | None = Depends(get_xunlei_client_optional),
+):
+    content = get_content_or_404(session, content_id)
+    return rename_content_download(
+        session,
+        content,
+        payload or XunleiRenameRequest(),
+        client=xunlei_client,
+    )
 
 
 @app.get('/api/v1/labels/history', response_model=list[LabelEventRead])

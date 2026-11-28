@@ -15,6 +15,9 @@ type ContentBodyProps = {
   onCopyMagnet: () => void
   onOpenMagnet: () => void
   onOpenSource?: () => void
+  xunleiOpen?: boolean
+  onToggleXunlei?: () => void
+  onCloseXunlei?: () => void
 }
 
 export function ContentBody({
@@ -29,6 +32,9 @@ export function ContentBody({
   onCopyMagnet,
   onOpenMagnet,
   onOpenSource,
+  xunleiOpen,
+  onToggleXunlei,
+  onCloseXunlei,
 }: ContentBodyProps) {
   const watched = Boolean(item.is_watched)
   const currentLabel = activeLabel !== undefined ? activeLabel : item.current_label
@@ -99,7 +105,15 @@ export function ContentBody({
             </span>
           </div>
 
-          <MagnetActions item={item} onCopy={onCopyMagnet} onOpen={onOpenMagnet} onOpenSource={onOpenSource} />
+          <MagnetActions
+            item={item}
+            onCopy={onCopyMagnet}
+            onOpen={onOpenMagnet}
+            onOpenSource={onOpenSource}
+            xunleiOpen={xunleiOpen}
+            onToggleXunlei={onToggleXunlei}
+            onCloseXunlei={onCloseXunlei}
+          />
 
           {error ? <p role="alert" className="mt-4 rounded-2xl bg-rose-500/10 border border-rose-200 p-3.5 text-xs font-bold text-rose-600">{error}</p> : null}
         </div>
@@ -148,9 +162,10 @@ export function ContentBody({
               <span><kbd className="font-mono bg-white px-1.5 py-0.5 rounded-md border border-slate-200 shadow-xs">2</kbd> 不喜欢</span>
               <span><kbd className="font-mono bg-white px-1.5 py-0.5 rounded-md border border-slate-200 shadow-xs">3</kbd> 跳过</span>
               <span><kbd className="font-mono bg-white px-1.5 py-0.5 rounded-md border border-slate-200 shadow-xs">4</kbd> 切换已看</span>
+              <span><kbd className="font-mono bg-white px-1.5 py-0.5 rounded-md border border-slate-200 shadow-xs">D</kbd> 推送迅雷</span>
               <span><kbd className="font-mono bg-white px-1.5 py-0.5 rounded-md border border-slate-200 shadow-xs">M</kbd> 复制链接</span>
               <span><kbd className="font-mono bg-white px-1.5 py-0.5 rounded-md border border-slate-200 shadow-xs">Z</kbd> 撤销标注</span>
-              <span className="col-span-2"><kbd className="font-mono bg-white px-1.5 py-0.5 rounded-md border border-slate-200 shadow-xs">← / →</kbd> 切换图片</span>
+              <span className="whitespace-nowrap"><kbd className="font-mono bg-white px-1.5 py-0.5 rounded-md border border-slate-200 shadow-xs">←/→</kbd> 切换图片</span>
             </div>
           </div>
         </div>

@@ -1,10 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { ArrowUp, Search, X, Layers, Image as ImageIcon, RotateCcw, RefreshCw } from 'lucide-react'
-import { contentApi, jobsApi } from '../api/endpoints'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  AlertTriangle,
+  ArrowUp,
+  CheckCircle2,
+  Download,
+  Image as ImageIcon,
+  Layers,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  X,
+} from 'lucide-react'
+import { contentApi, jobsApi, xunleiApi } from '../api/endpoints'
+import { HttpError } from '../api/client'
 import { AuthImage } from '../components/AuthImage'
-import type { ContentRead } from '../api/types'
+import { useToast } from '../components/Toast'
+import { clampProgress } from '../components/content/XunleiPushPanel'
+import type { ContentRead, DownloadSummaryRead } from '../api/types'
 
 const PAGE_SIZE = 24
 
@@ -12,6 +26,8 @@ const LIBRARY_TABS = [
   ['all', '全部'],
   ['1', '喜欢'],
   ['0', '不喜欢'],
+  ['unwatched_complete', '已下未看'],
+  ['xunlei_any', '迅雷下载'],
   ['watched', '已看过'],
   ['unlabeled', '未标注'],
 ] as const
@@ -56,6 +72,50 @@ function labeledAtText(labeledAt: string | null | undefined) {
   return `标注于 ${y}/${m}/${d}`
 }
 
+function coverDownloadBadge(download: DownloadSummaryRead) {
+  const pct = clampProgress(download.progress)
+  if (download.phase === 'complete') {
+    return {
+      text: '已下载',
+      className: 'bg-emerald-600/90 border-emerald-300/45 text-white',
+      kind: 'complete' as const,
+    }
+  }
+  if (download.phase === 'running') {
+    return {
+      text: `下载中 ${pct}%`,
+      className: 'bg-[#5B4EFF]/90 border-white/40 text-white',
+      kind: 'running' as const,
+    }
+  }
+  if (download.phase === 'pending') {
+    return {
+      text: '排队中',
+      className: 'bg-slate-800/85 border-white/25 text-slate-100',
+      kind: 'idle' as const,
+    }
+  }
+  if (download.phase === 'paused') {
+    return {
+      text: '已暂停',
+      className: 'bg-slate-800/85 border-white/25 text-slate-100',
+      kind: 'idle' as const,
+    }
+  }
+  if (download.phase === 'error') {
+    return {
+      text: '下载异常',
+      className: 'bg-rose-600/90 border-rose-300/45 text-white',
+      kind: 'error' as const,
+    }
+  }
+  return {
+    text: '任务缺失',
+    className: 'bg-slate-800/85 border-white/25 text-slate-200',
+    kind: 'idle' as const,
+  }
+}
+
 function useDebouncedValue<T>(value: T, delayMs: number): T {
   const [debounced, setDebounced] = useState(value)
   useEffect(() => {
@@ -66,6 +126,8 @@ function useDebouncedValue<T>(value: T, delayMs: number): T {
 }
 
 export function LibraryPage() {
+  const queryClient = useQueryClient()
+  const { push } = useToast()
   const [searchParams, setSearchParams] = useSearchParams()
   const rawTab = searchParams.get('tab')
   const label: LibraryTab = isLibraryTab(rawTab) ? rawTab : '1'
@@ -147,12 +209,43 @@ export function LibraryPage() {
       const q = debouncedSearch || undefined
       if (label === '1') return contentApi.list({ label: 1, limit: PAGE_SIZE, cursor: pageParam, q })
       if (label === '0') return contentApi.list({ label: 0, limit: PAGE_SIZE, cursor: pageParam, q })
+      if (label === 'unwatched_complete') {
+        return contentApi.list({
+          download_filter: 'unwatched_complete',
+          limit: PAGE_SIZE,
+          cursor: pageParam,
+          q,
+        })
+      }
+      if (label === 'xunlei_any') {
+        return contentApi.list({ download_filter: 'any', limit: PAGE_SIZE, cursor: pageParam, q })
+      }
       if (label === 'unlabeled') return contentApi.list({ unlabeled: true, limit: PAGE_SIZE, cursor: pageParam, q })
       if (label === 'watched') return contentApi.list({ watched: true, limit: PAGE_SIZE, cursor: pageParam, q })
       return contentApi.list({ limit: PAGE_SIZE, cursor: pageParam, q })
     },
     getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
     refetchInterval: 15_000,
+  })
+
+  const syncMutation = useMutation({
+    mutationFn: () => xunleiApi.sync(),
+    onSuccess: (res) => {
+      void queryClient.invalidateQueries({ queryKey: ['contents'] })
+      void queryClient.invalidateQueries({ queryKey: ['feed'] })
+      void queryClient.invalidateQueries({ queryKey: ['xunlei-status'] })
+      const renameNote =
+        res.renamed_count && res.renamed_count > 0
+          ? `，自动重命名视频 ${res.renamed_count} 条`
+          : ''
+      const errNote = res.error_count > 0 ? `，异常 ${res.error_count} 条` : ''
+      push({
+        message: `已同步迅雷状态：完成 ${res.completed_count} 条，下载中 ${res.active_count} 条${renameNote}${errNote}`,
+      })
+    },
+    onError: (err) => {
+      push({ message: err instanceof HttpError ? err.detail : '同步迅雷状态失败' })
+    },
   })
 
   const stats = useQuery({
@@ -192,14 +285,16 @@ export function LibraryPage() {
 
   return (
     <div className="space-y-5 sm:space-y-7 pb-16">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4 border-b border-white/60 pb-4 sm:pb-5">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 sm:gap-4 border-b border-white/60 pb-4 sm:pb-5">
         <div>
           <div className="eyebrow flex items-center gap-1.5 text-[#5B4EFF]">
             <Layers size={13} className="text-[#5B4EFF]" />
             RESOURCE ARCHIVE
           </div>
           <h1 className="page-heading mt-1 text-2xl sm:text-3xl md:text-4xl font-extrabold text-slate-900">内容库</h1>
-          <p className="mt-1 text-xs sm:text-sm text-slate-600 font-medium">全量归档资源检索 · 人工标签与预测分筛选</p>
+          <p className="mt-1 text-xs sm:text-sm text-slate-600 font-medium">
+            全量归档资源检索 · 人工标签、预测分与 NAS 迅雷状态筛选
+          </p>
         </div>
 
         <div
@@ -226,26 +321,41 @@ export function LibraryPage() {
         </div>
       </div>
 
-      <div className="relative">
-        <span className="sr-only">搜索标题</span>
-        <Search size={16} className="pointer-events-none absolute top-1/2 left-3.5 sm:left-4.5 -translate-y-1/2 text-slate-400" />
-        <input
-          type="search"
-          value={searchInput}
-          onChange={(event) => setSearchInput(event.target.value)}
-          placeholder="搜索标题资源 (输入关键词)..."
-          className="min-h-11 sm:min-h-13 w-full rounded-full border border-white/90 bg-white/80 backdrop-blur-2xl py-2.5 sm:py-3.5 pr-12 pl-10 sm:pl-12 text-xs sm:text-sm font-semibold text-slate-900 outline-none shadow-sm transition-all placeholder:text-slate-400 focus:border-[#5B4EFF] focus:bg-white focus:ring-4 focus:ring-[#5B4EFF]/15 [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
-        />
-        {searchInput && (
-          <button
-            type="button"
-            aria-label="清除搜索关键词"
-            onClick={clearSearch}
-            className="absolute top-1/2 right-2 -translate-y-1/2 grid h-9 w-9 place-items-center text-slate-400 hover:text-slate-900 rounded-full hover:bg-white transition-colors cursor-pointer"
-          >
-            <X size={16} />
-          </button>
-        )}
+      <div className="flex items-center gap-2.5 sm:gap-3">
+        <div className="relative flex-1">
+          <span className="sr-only">搜索标题</span>
+          <Search size={16} className="pointer-events-none absolute top-1/2 left-3.5 sm:left-4.5 -translate-y-1/2 text-slate-400" />
+          <input
+            type="search"
+            value={searchInput}
+            onChange={(event) => setSearchInput(event.target.value)}
+            placeholder="搜索标题资源 (输入关键词)..."
+            className="min-h-11 sm:min-h-13 w-full rounded-full border border-white/90 bg-white/80 backdrop-blur-2xl py-2.5 sm:py-3.5 pr-12 pl-10 sm:pl-12 text-xs sm:text-sm font-semibold text-slate-900 outline-none shadow-sm transition-all placeholder:text-slate-400 focus:border-[#5B4EFF] focus:bg-white focus:ring-4 focus:ring-[#5B4EFF]/15 [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
+          />
+          {searchInput && (
+            <button
+              type="button"
+              aria-label="清除搜索关键词"
+              onClick={clearSearch}
+              className="absolute top-1/2 right-2 -translate-y-1/2 grid h-9 w-9 place-items-center text-slate-400 hover:text-slate-900 rounded-full hover:bg-white transition-colors cursor-pointer"
+            >
+              <X size={16} />
+            </button>
+          )}
+        </div>
+
+        <button
+          type="button"
+          disabled={syncMutation.isPending}
+          onClick={() => syncMutation.mutate()}
+          className="quiet-button shrink-0 inline-flex min-h-11 sm:min-h-13 items-center gap-1.5 sm:gap-2 rounded-full px-4 sm:px-5 text-xs sm:text-sm font-bold disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          <RefreshCw
+            size={15}
+            className={`shrink-0 text-[#5B4EFF] ${syncMutation.isPending ? 'animate-spin' : ''}`}
+          />
+          <span>{syncMutation.isPending ? '同步中…' : '同步迅雷'}</span>
+        </button>
       </div>
 
       {remaining > 0 || (total > 0 && scored < total) ? (
@@ -280,6 +390,7 @@ export function LibraryPage() {
         <div className="grid grid-cols-2 gap-3 sm:gap-6 lg:grid-cols-4 xl:grid-cols-5">
           {items.map((item) => {
             const cover = item.media[0]
+            const dlBadge = item.download ? coverDownloadBadge(item.download) : null
             return (
               <Link
                 key={item.id}
@@ -311,7 +422,7 @@ export function LibraryPage() {
                     return (
                       <div
                         title={tooltip}
-                        className={`absolute top-2 right-2 sm:top-3 sm:right-3 inline-flex items-center gap-1 rounded-full backdrop-blur-xl px-2 sm:px-3 py-0.5 text-[0.65rem] sm:text-[0.72rem] font-extrabold text-white ${
+                        className={`absolute top-2 right-2 sm:top-3 sm:right-3 inline-flex items-center gap-1 rounded-full backdrop-blur-xl px-2 sm:px-3 py-0.5 text-[0.65rem] sm:text-[0.72rem] font-extrabold tabular-nums text-white ${
                           positive
                             ? 'bg-[#5B4EFF]/90 border border-white/45 shadow-[0_4px_14px_rgba(91,78,255,0.45)]'
                             : 'bg-black/65 border border-white/20 shadow-lg'
@@ -322,6 +433,27 @@ export function LibraryPage() {
                       </div>
                     )
                   })()}
+
+                  {dlBadge && item.download ? (
+                    <div
+                      title={
+                        item.download.rename_status === 'renamed' &&
+                        item.download.renamed_files?.length
+                          ? `播放器文件名：${item.download.renamed_files[0].new_name}`
+                          : `迅雷归档：${item.download.archive_name || item.title_clean}`
+                      }
+                      className={`absolute bottom-2 left-2 sm:bottom-3 sm:left-3 inline-flex items-center gap-1 rounded-full border backdrop-blur-xl px-2 sm:px-2.5 py-0.5 text-[0.64rem] sm:text-[0.7rem] font-extrabold tabular-nums shadow-md ${dlBadge.className}`}
+                    >
+                      {dlBadge.kind === 'complete' ? (
+                        <CheckCircle2 size={11} className="shrink-0" />
+                      ) : dlBadge.kind === 'error' ? (
+                        <AlertTriangle size={11} className="shrink-0" />
+                      ) : (
+                        <Download size={11} className="shrink-0" />
+                      )}
+                      <span>{dlBadge.text}</span>
+                    </div>
+                  ) : null}
                 </div>
 
                 <div className="space-y-1.5 sm:space-y-2 p-2.5 sm:p-4">
@@ -378,7 +510,9 @@ export function LibraryPage() {
           <p className="mt-1.5 text-xs leading-relaxed">
             {debouncedSearch
               ? '尝试减少检索关键词，或一键重置筛选与搜索条件。'
-              : '可切换上方标签视图查看全部资源，或前往待筛选推荐完成标注。'}
+              : label === 'unwatched_complete' || label === 'xunlei_any'
+                ? '当前没有匹配的迅雷下载记录，可点击右上方「同步迅雷」拉取最新状态，或在待筛选页按 D 推送新资源。'
+                : '可切换上方标签视图查看全部资源，或前往待筛选推荐完成标注。'}
           </p>
           {(debouncedSearch !== '' || label !== 'all') ? (
             <button
@@ -419,6 +553,3 @@ function LibrarySkeleton() {
     </div>
   )
 }
-
-
-

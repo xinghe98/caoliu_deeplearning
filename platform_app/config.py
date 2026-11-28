@@ -28,6 +28,10 @@ class Settings(BaseSettings):
     # 无 active 模型时自动启用；手动上传并发布后优先生效
     default_model_path: str = str(PROJECT_ROOT / 'best_model.pth')
     default_model_version: str = 'default-env'
+    xunlei_url: str = 'http://192.168.31.14:5055'
+    xunlei_timeout_seconds: float = 12.0
+    xunlei_min_video_mb: int = 50
+    xunlei_default_subfolder: bool = True
 
     @property
     def resolved_database_url(self) -> str:

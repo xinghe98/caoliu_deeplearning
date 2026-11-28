@@ -39,7 +39,21 @@ def _bootstrap_legacy_stamp(connection) -> None:
     content_columns = {
         column['name'] for column in inspect(connection).get_columns('content_items')
     }
-    if 'label_version' in content_columns and 'snapshot_label_events' in tables:
+    xunlei_columns = (
+        {column['name'] for column in inspect(connection).get_columns('xunlei_downloads')}
+        if 'xunlei_downloads' in tables
+        else set()
+    )
+    if (
+        'label_version' in content_columns
+        and 'snapshot_label_events' in tables
+        and 'xunlei_downloads' in tables
+        and 'rename_status' in xunlei_columns
+    ):
+        stamp = '0005_xunlei_video_rename'
+    elif 'label_version' in content_columns and 'snapshot_label_events' in tables and 'xunlei_downloads' in tables:
+        stamp = '0004_xunlei_downloads'
+    elif 'label_version' in content_columns and 'snapshot_label_events' in tables:
         stamp = '0003_content_label_version'
     elif 'snapshot_label_events' in tables:
         stamp = '0002_snapshot_label_events'

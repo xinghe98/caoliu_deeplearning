@@ -3,6 +3,7 @@ import type {
   CandidateComparison,
   ContentPage,
   ContentRead,
+  DownloadFilter,
   JobRead,
   JobStats,
   LabelCreate,
@@ -14,6 +15,13 @@ import type {
   SessionRead,
   TrainingSnapshotRead,
   TrainingStatusRead,
+  XunleiDownloadCreate,
+  XunleiDownloadResult,
+  XunleiHealthRead,
+  XunleiPreviewRead,
+  XunleiRenameRequest,
+  XunleiRenameResult,
+  XunleiSyncResult,
 } from './types'
 
 export const authApi = {
@@ -33,6 +41,7 @@ export const contentApi = {
       label?: number | null
       unlabeled?: boolean
       watched?: boolean
+      download_filter?: DownloadFilter | null
       status?: string
       q?: string
       limit?: number
@@ -43,6 +52,7 @@ export const contentApi = {
     if (params.watched) query.set('watched', 'true')
     else if (params.unlabeled) query.set('unlabeled', 'true')
     else if (params.label === 0 || params.label === 1) query.set('label', String(params.label))
+    if (params.download_filter) query.set('download_filter', params.download_filter)
     if (params.status) query.set('status', params.status)
     if (params.q?.trim()) query.set('q', params.q.trim())
     if (params.cursor) query.set('cursor', params.cursor)
@@ -58,7 +68,14 @@ export const contentApi = {
     }),
   event: (
     id: string,
-    event_type: 'view' | 'skip' | 'watched' | 'open_source' | 'copy_magnet' | 'open_magnet',
+    event_type:
+      | 'view'
+      | 'skip'
+      | 'watched'
+      | 'open_source'
+      | 'copy_magnet'
+      | 'open_magnet'
+      | 'push_xunlei',
   ) =>
     api<void>(`/api/v1/contents/${id}/events`, { method: 'POST', json: { event_type } }),
   setWatched: (id: string, watched: boolean) =>
@@ -131,4 +148,25 @@ export const healthApi = {
   live: () => api<{ status: string }>('/health/live'),
   ready: () => api<{ status: string }>('/health/ready'),
   worker: () => api<{ workers: Array<{ worker_id: string; model_version: string; last_seen_at: string }> }>('/health/worker'),
+}
+
+export const xunleiApi = {
+  status: () => api<XunleiHealthRead>('/api/v1/xunlei/status'),
+  sync: () => api<XunleiSyncResult>('/api/v1/xunlei/sync', { method: 'POST', json: {} }),
+  preview: (contentId: string) =>
+    api<XunleiPreviewRead>(`/api/v1/contents/${encodeURIComponent(contentId)}/xunlei/preview`, {
+      method: 'POST',
+      json: {},
+    }),
+  download: (contentId: string, payload: XunleiDownloadCreate, idempotencyKey?: string) =>
+    api<XunleiDownloadResult>(`/api/v1/contents/${encodeURIComponent(contentId)}/xunlei/download`, {
+      method: 'POST',
+      json: payload,
+      idempotencyKey,
+    }),
+  rename: (contentId: string, payload: XunleiRenameRequest = {}) =>
+    api<XunleiRenameResult>(`/api/v1/contents/${encodeURIComponent(contentId)}/xunlei/rename`, {
+      method: 'POST',
+      json: payload,
+    }),
 }

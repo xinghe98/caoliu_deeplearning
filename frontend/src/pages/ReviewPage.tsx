@@ -97,7 +97,20 @@ export function ReviewPage() {
     invalidateSideData()
   }, [consumeFeedItem, invalidateSideData])
 
-  const { busy, error, like, dislike, skip, toggleWatched, copyMagnet, openMagnet, openSource } = useContentLabeling({
+  const {
+    busy,
+    error,
+    like,
+    dislike,
+    skip,
+    toggleWatched,
+    copyMagnet,
+    openMagnet,
+    openSource,
+    xunleiOpen,
+    toggleXunlei,
+    closeXunlei,
+  } = useContentLabeling({
     current,
     setImageIndex,
     onLabeled: consumeFeedItem,
@@ -232,6 +245,9 @@ export function ReviewPage() {
           onCopyMagnet={() => void copyMagnet(current)}
           onOpenMagnet={() => void openMagnet(current)}
           onOpenSource={() => void openSource(current)}
+          xunleiOpen={xunleiOpen}
+          onToggleXunlei={toggleXunlei}
+          onCloseXunlei={closeXunlei}
         />
       )}
     </div>
