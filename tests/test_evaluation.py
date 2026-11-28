@@ -53,8 +53,8 @@ def test_evaluate_applies_minimum_decision_threshold(
             logits,
         ),
     )
-    monkeypatch.setattr(train, 'fit_temperature', lambda *_args: 1.0)
-    monkeypatch.setattr(train, 'apply_temperature', lambda *_args: np.array([0.4, 0.6]))
+    monkeypatch.setattr(train, 'fit_calibration', lambda *_args, **_kwargs: (1.25, -0.3))
+    monkeypatch.setattr(train, 'apply_calibration', lambda *_args, **_kwargs: np.array([0.4, 0.6]))
     monkeypatch.setattr(
         train,
         'select_threshold',
@@ -64,6 +64,8 @@ def test_evaluate_applies_minimum_decision_threshold(
     metrics, samples = train.evaluate(None, None, None, None, 0.9, 0.45)
 
     assert metrics['threshold'] == pytest.approx(expected_threshold)
+    assert metrics['temperature'] == pytest.approx(1.25)
+    assert metrics['calibration_bias'] == pytest.approx(-0.3)
     assert metrics['threshold_selection'] == {
         'selection': 'test',
         'selected_threshold': selected_threshold,

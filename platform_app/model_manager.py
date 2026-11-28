@@ -38,14 +38,20 @@ class ModelManager:
             raise RuntimeError(f'模型版本不存在: {version}')
         return self._load(model, predictor_factory)
 
+    def _sync_calibration(self, predictor, model: ModelVersion) -> None:
+        if hasattr(predictor, 'decision_threshold'):
+            predictor.decision_threshold = model.decision_threshold
+        if hasattr(predictor, 'temperature'):
+            predictor.temperature = model.temperature
+        if hasattr(predictor, 'calibration_bias') and isinstance(model.metrics, dict):
+            if 'calibration_bias' in model.metrics and model.metrics['calibration_bias'] is not None:
+                predictor.calibration_bias = float(model.metrics['calibration_bias'])
+
     def _load(self, model: ModelVersion, predictor_factory=None):
         model_id = model.id
         if self._predictor is not None and self._model_id == model_id:
-            # Keep threshold/temperature in sync with DB without reloading weights.
-            if hasattr(self._predictor, 'decision_threshold'):
-                self._predictor.decision_threshold = model.decision_threshold
-            if hasattr(self._predictor, 'temperature'):
-                self._predictor.temperature = model.temperature
+            # Keep threshold/temperature/bias in sync with DB without reloading weights.
+            self._sync_calibration(self._predictor, model)
             return model, self._predictor
 
         if not Path(model.checkpoint_path).is_file():
@@ -54,10 +60,7 @@ class ModelManager:
             from predict import Predictor
             predictor_factory = Predictor
         predictor = predictor_factory(model.checkpoint_path)
-        if hasattr(predictor, 'decision_threshold'):
-            predictor.decision_threshold = model.decision_threshold
-        if hasattr(predictor, 'temperature'):
-            predictor.temperature = model.temperature
+        self._sync_calibration(predictor, model)
         self._predictor = predictor
         self._model_id = model_id
         self._model_version = model.version

@@ -76,25 +76,35 @@ class LabelSmoothingBCELoss(nn.Module):
     Args:
         smoothing: 平滑系数，范围 [0, 1]
                    0 表示不平滑（原始标签）
-                   0.1 表示将 0->0.05, 1->0.95
+                   0.05 表示将 0->0.025, 1->0.975
         pos_weight: 正样本权重，用于处理类别不平衡
+        reduction: 'none' | 'mean' | 'sum'
     """
     
-    def __init__(self, smoothing=0.1, pos_weight=None):
+    def __init__(self, smoothing=0.05, pos_weight=None, reduction='mean'):
         super(LabelSmoothingBCELoss, self).__init__()
-        self.smoothing = smoothing
+        if reduction not in ('none', 'mean', 'sum'):
+            raise ValueError(f"Unsupported reduction: {reduction!r}. Expected 'none', 'mean', or 'sum'.")
+        self.smoothing = float(smoothing)
         self.pos_weight = pos_weight
+        self.reduction = reduction
     
     def forward(self, inputs, targets):
         # 应用标签平滑
-        targets_smooth = targets * (1 - self.smoothing) + 0.5 * self.smoothing
-        
-        if self.pos_weight is not None:
-            return F.binary_cross_entropy_with_logits(
-                inputs, targets_smooth, pos_weight=self.pos_weight
-            )
-        else:
-            return F.binary_cross_entropy_with_logits(inputs, targets_smooth)
+        targets = targets.to(dtype=inputs.dtype)
+        targets_smooth = targets * (1.0 - self.smoothing) + 0.5 * self.smoothing
+        pos_weight = self.pos_weight
+        if pos_weight is not None:
+            if not torch.is_tensor(pos_weight):
+                pos_weight = torch.as_tensor(pos_weight, dtype=inputs.dtype, device=inputs.device)
+            elif pos_weight.device != inputs.device or pos_weight.dtype != inputs.dtype:
+                pos_weight = pos_weight.to(device=inputs.device, dtype=inputs.dtype)
+        return F.binary_cross_entropy_with_logits(
+            inputs,
+            targets_smooth,
+            pos_weight=pos_weight,
+            reduction=self.reduction,
+        )
 
 
 class CombinedLoss(nn.Module):

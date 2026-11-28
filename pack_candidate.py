@@ -18,6 +18,8 @@ OPTIONAL = (
     'external_test_predictions.csv',
     'external_test_error_cases.csv',
     'split_manifest.csv',
+    'suspected_label_errors.csv',
+    'dynamic_high_loss_samples.csv',
 )
 
 
@@ -63,6 +65,7 @@ def pack_candidate(source_dir: Path, output_path: Path, run_id: str | None = Non
             if isinstance(metrics, dict):
                 manifest['decision_threshold'] = metrics.get('threshold')
                 manifest['temperature'] = metrics.get('temperature')
+                manifest['calibration_bias'] = metrics.get('calibration_bias', 0.0)
         manifest_bytes = json.dumps(manifest, ensure_ascii=False, indent=2).encode('utf-8')
         archive.writestr('model_manifest.json', manifest_bytes)
         checksums['model_manifest.json'] = hashlib.sha256(manifest_bytes).hexdigest()

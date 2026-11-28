@@ -32,6 +32,8 @@ def _checkpoint_meta(path: Path) -> tuple[float, float, dict, str]:
                     'source': 'default-env',
                     'val_acc': float(checkpoint.get('val_acc') or 0),
                 }
+            if 'calibration_bias' in checkpoint and 'calibration_bias' not in metrics:
+                metrics['calibration_bias'] = float(checkpoint['calibration_bias'])
     except Exception:
         pass
     return threshold, temperature, metrics, data_hash

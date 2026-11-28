@@ -28,7 +28,14 @@ def set_seed(seed):
     torch.backends.cudnn.benchmark = False
 
 
-def plot_training_history(train_losses, val_losses, train_accs, val_accs, save_path="training_history.png"):
+def plot_training_history(
+    train_losses,
+    val_losses,
+    train_accs,
+    val_metric,
+    save_path="training_history.png",
+    val_metric_label="Val PR-AUC",
+):
     """
     绘制训练历史曲线
     
@@ -36,8 +43,9 @@ def plot_training_history(train_losses, val_losses, train_accs, val_accs, save_p
         train_losses: 训练损失列表
         val_losses: 验证损失列表
         train_accs: 训练准确率列表
-        val_accs: 验证准确率列表
+        val_metric: 验证指标列表（例如 PR-AUC）
         save_path: 图片保存路径
+        val_metric_label: 右图验证曲线标签
     """
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 4))
     
@@ -50,12 +58,12 @@ def plot_training_history(train_losses, val_losses, train_accs, val_accs, save_p
     ax1.legend()
     ax1.grid(True)
     
-    # 准确率曲线
+    # 准确率与验证指标曲线
     ax2.plot(train_accs, label='Train Acc', color='blue')
-    ax2.plot(val_accs, label='Val Acc', color='red')
+    ax2.plot(val_metric, label=val_metric_label, color='red')
     ax2.set_xlabel('Epoch')
-    ax2.set_ylabel('Accuracy')
-    ax2.set_title('Training and Validation Accuracy')
+    ax2.set_ylabel('Score')
+    ax2.set_title(f'Train Acc & {val_metric_label}')
     ax2.legend()
     ax2.grid(True)
     

@@ -103,11 +103,19 @@ async def import_candidate(session: Session, upload: UploadFile, version: str | 
         if session.query(ModelVersion).filter_by(version=resolved_version).first():
             raise HTTPException(status_code=409, detail='模型版本已存在')
         metrics = report.get('external_test') or report.get('validation') or report
+        metrics_payload = dict(metrics) if isinstance(metrics, dict) else {'value': metrics}
+        validation_metrics = report.get('validation') if isinstance(report.get('validation'), dict) else {}
+        calibration_bias = checkpoint_data.get(
+            'calibration_bias',
+            manifest.get('calibration_bias', validation_metrics.get('calibration_bias')),
+        )
+        if calibration_bias is not None and 'calibration_bias' not in metrics_payload:
+            metrics_payload['calibration_bias'] = float(calibration_bias)
         candidate = ModelVersion(
             version=resolved_version, status='candidate', checkpoint_path=str(checkpoint),
             decision_threshold=float(checkpoint_data.get('decision_threshold', manifest.get('decision_threshold', 0.5))),
             temperature=float(checkpoint_data.get('temperature', manifest.get('temperature', 1.0))),
-            metrics=metrics if isinstance(metrics, dict) else {'value': metrics},
+            metrics=metrics_payload,
             data_manifest_hash=str(checkpoint_data.get('data_manifest_hash', manifest.get('data_manifest_hash', ''))),
         )
         session.add(candidate)

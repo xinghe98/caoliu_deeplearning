@@ -6,32 +6,90 @@ import torch
 import torch.nn.functional as F
 from sklearn.metrics import (
     accuracy_score, average_precision_score, balanced_accuracy_score,
-    brier_score_loss, f1_score, fbeta_score, precision_recall_fscore_support,
-    roc_auc_score,
+    brier_score_loss, f1_score, fbeta_score, log_loss,
+    precision_recall_fscore_support, roc_auc_score,
 )
 
 
-def apply_temperature(logits, temperature=1.0):
-    return 1.0 / (1.0 + np.exp(-np.asarray(logits, dtype=float) / max(float(temperature), 1e-6)))
+def apply_calibration(logits, temperature=1.0, bias=0.0):
+    """Apply temperature + bias (Platt) calibration with numerically stable sigmoid."""
+    scaled = np.asarray(logits, dtype=float) / max(float(temperature), 1e-6) + float(bias)
+    clipped = np.clip(scaled, -60.0, 60.0)
+    return 1.0 / (1.0 + np.exp(-clipped))
 
 
-def fit_temperature(logits, labels):
-    """Fit one temperature on validation logits; return 1.0 for degenerate data."""
-    logits = torch.as_tensor(logits, dtype=torch.float32).reshape(-1)
-    labels = torch.as_tensor(labels, dtype=torch.float32).reshape(-1)
-    if len(logits) == 0 or labels.min() == labels.max():
-        return 1.0
-    log_temperature = torch.nn.Parameter(torch.zeros(1))
-    optimizer = torch.optim.LBFGS([log_temperature], lr=0.1, max_iter=50)
+def apply_temperature(logits, temperature=1.0, bias=0.0):
+    """Apply calibration (backward-compatible alias for apply_calibration)."""
+    return apply_calibration(logits, temperature=temperature, bias=bias)
+
+
+def fit_calibration(
+    logits,
+    labels,
+    *,
+    min_temp=0.25,
+    max_temp=5.0,
+    max_bias=3.0,
+    l2_reg=1e-2,
+) -> tuple[float, float]:
+    """Fit regularized Platt scaling p = sigmoid(logit / T + b) on validation logits."""
+    logits_t = torch.as_tensor(logits, dtype=torch.float32).reshape(-1)
+    labels_t = torch.as_tensor(labels, dtype=torch.float32).reshape(-1)
+    if len(logits_t) < 10 or len(logits_t) != len(labels_t):
+        return (1.0, 0.0)
+    if not (torch.isfinite(logits_t).all() and torch.isfinite(labels_t).all()):
+        return (1.0, 0.0)
+    if labels_t.min() == labels_t.max():
+        return (1.0, 0.0)
+
+    with torch.no_grad():
+        raw_loss = float(F.binary_cross_entropy_with_logits(logits_t, labels_t).item())
+    if not math.isfinite(raw_loss):
+        return (1.0, 0.0)
+
+    log_temperature = torch.nn.Parameter(torch.zeros(1, dtype=torch.float32))
+    bias = torch.nn.Parameter(torch.zeros(1, dtype=torch.float32))
+    optimizer = torch.optim.LBFGS(
+        [log_temperature, bias],
+        lr=0.1,
+        max_iter=60,
+        line_search_fn='strong_wolfe',
+    )
 
     def closure():
         optimizer.zero_grad()
-        loss = F.binary_cross_entropy_with_logits(logits / log_temperature.exp(), labels)
+        scaled_logits = logits_t / log_temperature.exp() + bias
+        bce = F.binary_cross_entropy_with_logits(scaled_logits, labels_t)
+        reg = float(l2_reg) * (log_temperature.pow(2) + bias.pow(2))
+        loss = (bce + reg).squeeze()
         loss.backward()
         return loss
 
     optimizer.step(closure)
-    return float(log_temperature.detach().exp().clamp(0.05, 20.0).item())
+
+    with torch.no_grad():
+        raw_temp = float(log_temperature.detach().exp().item())
+        raw_bias = float(bias.detach().item())
+
+    if not (math.isfinite(raw_temp) and math.isfinite(raw_bias)):
+        return (1.0, 0.0)
+
+    temperature = float(min(max(raw_temp, float(min_temp)), float(max_temp)))
+    bias_val = float(min(max(raw_bias, -float(max_bias)), float(max_bias)))
+
+    with torch.no_grad():
+        calibrated_loss = float(
+            F.binary_cross_entropy_with_logits(logits_t / temperature + bias_val, labels_t).item()
+        )
+    if not math.isfinite(calibrated_loss) or calibrated_loss > raw_loss + 1e-6:
+        return (1.0, 0.0)
+
+    return (temperature, bias_val)
+
+
+def fit_temperature(logits, labels, **kwargs) -> float:
+    """Fit calibration and return only the temperature parameter."""
+    return fit_calibration(logits, labels, **kwargs)[0]
 
 
 def select_threshold(labels, probabilities, target_precision=0.90):
@@ -71,6 +129,7 @@ def binary_metrics(labels, probabilities, threshold=0.5):
         'f1': float(f1),
         'f0_5': float(fbeta_score(labels, predictions, beta=0.5, zero_division=0)),
         'brier_score': float(brier_score_loss(labels, probabilities)),
+        'log_loss': float(log_loss(labels, np.clip(probabilities, 1e-6, 1 - 1e-6), labels=[0, 1])),
         'positive_rate': float(predictions.mean()),
         'probability_quantiles': {
             str(q): float(np.quantile(probabilities, q)) for q in (0.05, 0.25, 0.5, 0.75, 0.95)

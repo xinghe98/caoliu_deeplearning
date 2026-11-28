@@ -7,7 +7,6 @@
 """
 
 import os
-import glob
 import random
 import re
 import shutil
@@ -23,6 +22,46 @@ from PIL import Image
 from torch.utils.data import Dataset
 from torchvision import transforms
 from sklearn.model_selection import StratifiedGroupKFold
+
+
+_IMAGE_EXTENSIONS = frozenset({'.jpg', '.jpeg', '.png', '.gif', '.webp'})
+
+
+def _list_image_files(folder_path) -> list[str]:
+    """List non-hidden image files in a directory as sorted full paths."""
+    if not folder_path or not os.path.isdir(folder_path):
+        return []
+    paths = []
+    with os.scandir(folder_path) as entries:
+        for entry in entries:
+            if entry.name.startswith('.'):
+                continue
+            try:
+                if not entry.is_file():
+                    continue
+            except OSError:
+                continue
+            _, ext = os.path.splitext(entry.name)
+            if ext.lower() in _IMAGE_EXTENSIONS:
+                paths.append(entry.path)
+    paths.sort()
+    return paths
+
+
+def _is_valid_image(img_path) -> bool:
+    """Return True iff img_path points to a non-empty, readable image file."""
+    if not img_path or not os.path.isfile(img_path):
+        return False
+    try:
+        if os.path.getsize(img_path) <= 0:
+            return False
+        with Image.open(img_path) as img:
+            img.verify()
+        with Image.open(img_path) as img:
+            img.convert('RGB')
+        return True
+    except Exception:
+        return False
 
 
 def _normalise_title(value):
@@ -91,31 +130,42 @@ def load_dataset(config):
     
     # 合并所有数据
     combined_df = pd.concat(all_data, ignore_index=True)
-    
-    # 数据清洗：移除标签为空的行
-    combined_df = combined_df.dropna(subset=['label'])
-    # 确保标签是整数类型
-    combined_df['label'] = combined_df['label'].astype(int)
-    
-    # 过滤掉对应图片文件夹不存在的记录
+
+    # 数据清洗：严格校验标签为整数 0 或 1
+    numeric_labels = pd.to_numeric(combined_df['label'], errors='coerce')
+    valid_label_mask = numeric_labels.notna() & numeric_labels.isin([0, 1])
+    invalid_label_count = int((~valid_label_mask).sum())
+    if invalid_label_count > 0:
+        print(f"⚠ 移除 {invalid_label_count} 条无效标签记录（缺失或非 0/1）")
+    combined_df = combined_df.loc[valid_label_mask].copy()
+    combined_df['label'] = numeric_labels.loc[valid_label_mask].astype(int)
+
+    # 过滤掉对应图片文件夹不存在或无可读取图片的记录
+    verify_images = getattr(config, 'VERIFY_IMAGES_ON_LOAD', True)
     valid_indices = []
+    valid_image_paths_list = []
+    skipped_corrupt_images = 0
     for idx, row in combined_df.iterrows():
+        video_id = '' if pd.isna(row.get('video_id')) else str(row['video_id'])
         folder_path = os.path.join(
-            config.DATA_DIR, 
-            row['dataset_folder'], 
-            row['video_id']
+            config.DATA_DIR,
+            str(row['dataset_folder']),
+            video_id,
         )
-        if os.path.exists(folder_path):
-            # 检查文件夹中是否有图片
-            images = glob.glob(os.path.join(folder_path, "*.jpg")) + \
-                     glob.glob(os.path.join(folder_path, "*.gif")) + \
-                     glob.glob(os.path.join(folder_path, "*.png")) + \
-                     glob.glob(os.path.join(folder_path, "*.jpeg")) + \
-                     glob.glob(os.path.join(folder_path, "*.webp"))
-            if len(images) > 0:
-                valid_indices.append(idx)
-    
+        images = _list_image_files(folder_path)
+        if verify_images and images:
+            readable_images = [p for p in images if _is_valid_image(p)]
+            skipped_corrupt_images += len(images) - len(readable_images)
+            images = readable_images
+        if images:
+            valid_indices.append(idx)
+            valid_image_paths_list.append(images)
+
+    if skipped_corrupt_images > 0:
+        print(f"⚠ 跳过 {skipped_corrupt_images} 张损坏或不可读图片")
+
     combined_df = combined_df.loc[valid_indices].reset_index(drop=True)
+    combined_df['_valid_image_paths'] = valid_image_paths_list
     combined_df = _add_group_ids(combined_df)
 
     # 同一内容组出现相反标签时无法得到可靠监督信号；明确排除而非偏向正类。
@@ -131,21 +181,22 @@ def load_dataset(config):
     combined_df = combined_df.drop_duplicates(subset=['_group_id'], keep='first').reset_index(drop=True)
     if before_dedup != len(combined_df):
         print(f"✓ 移除 {before_dedup - len(combined_df)} 条重复内容记录")
-    
+
+    positive_ratio = (combined_df['label'] == 1).sum() / len(combined_df) * 100 if len(combined_df) > 0 else 0.0
     print(f"\n{'='*50}")
     print(f"数据集统计信息:")
     print(f"{'='*50}")
     print(f"总样本数: {len(combined_df)}")
     print(f"正样本数 (好看=1): {(combined_df['label'] == 1).sum()}")
     print(f"负样本数 (不好看=0): {(combined_df['label'] == 0).sum()}")
-    print(f"正负样本比例: {(combined_df['label'] == 1).sum() / len(combined_df) * 100:.2f}%")
+    print(f"正负样本比例: {positive_ratio:.2f}%")
     print(f"{'='*50}\n")
-    
+
     return combined_df
 
 
-TRAINING_PACKAGE_MAX_FILES = 200
-TRAINING_PACKAGE_MAX_UNCOMPRESSED_BYTES = 1024 * 1024 * 1024
+TRAINING_PACKAGE_MAX_FILES = 100_000
+TRAINING_PACKAGE_MAX_UNCOMPRESSED_BYTES = 10 * 1024 * 1024 * 1024
 _ALLOWED_PACKAGE_SPLITS = frozenset({'train', 'validation', 'production_shadow_test', 'external_test'})
 
 
@@ -263,7 +314,8 @@ def load_training_package(package_path, split_manifest=None) -> TrainingPackage:
         if split in {'external_test'}:
             # Allowed for evaluation loaders only.
             pass
-        image_field = str(row.get('image_paths') or '')
+        raw_image_field = row.get('image_paths')
+        image_field = '' if pd.isna(raw_image_field) else str(raw_image_field)
         rel_paths = [part.strip() for part in image_field.split(';') if part.strip()]
         abs_paths = []
         for rel_path in rel_paths:
@@ -280,17 +332,16 @@ def load_training_package(package_path, split_manifest=None) -> TrainingPackage:
         if not abs_paths:
             # Fall back to content image directory.
             folder = os.path.join(root, 'images', str(row.get('content_id', '')))
-            abs_paths = sorted(
-                glob.glob(os.path.join(folder, '*.jpg'))
-                + glob.glob(os.path.join(folder, '*.jpeg'))
-                + glob.glob(os.path.join(folder, '*.png'))
-                + glob.glob(os.path.join(folder, '*.gif'))
-                + glob.glob(os.path.join(folder, '*.webp'))
-            )
+            abs_paths = _list_image_files(folder)
         if not abs_paths:
             if temp_dir:
                 shutil.rmtree(temp_dir, ignore_errors=True)
             raise ValueError(f"训练包样本缺少图片: {row['content_id']}")
+        raw_group_id = row.get('content_group_id')
+        if raw_group_id is None or pd.isna(raw_group_id) or str(raw_group_id).strip() == '':
+            group_id = str(row.get('content_id') or row.get('video_id'))
+        else:
+            group_id = str(raw_group_id).strip()
         records.append({
             'dataset_folder': 'package',
             'video_id': str(row.get('content_id') or row.get('video_id')),
@@ -299,7 +350,7 @@ def load_training_package(package_path, split_manifest=None) -> TrainingPackage:
             'download_link': row.get('download_link', ''),
             'split': split,
             'image_paths': abs_paths,
-            '_group_id': str(row.get('content_group_id') or row.get('content_id') or row.get('video_id')),
+            '_group_id': group_id,
             '_package_root': root,
             '_package_temp': temp_dir,
         })
@@ -307,7 +358,36 @@ def load_training_package(package_path, split_manifest=None) -> TrainingPackage:
         if temp_dir:
             shutil.rmtree(temp_dir, ignore_errors=True)
         raise ValueError('训练包没有可用样本')
-    return TrainingPackage(pd.DataFrame(records), root, temp_dir)
+
+    package_df = pd.DataFrame(records)
+    train_mask = package_df['split'] == 'train'
+    if train_mask.any():
+        train_df = package_df.loc[train_mask].copy()
+        other_df = package_df.loc[~train_mask].copy()
+
+        group_label_counts = train_df.groupby('_group_id')['label'].nunique()
+        conflicting_groups = group_label_counts[group_label_counts > 1].index
+        if len(conflicting_groups):
+            conflicting_rows = train_df[train_df['_group_id'].isin(conflicting_groups)]
+            print(
+                f"⚠ 训练包 train 切分中排除 {len(conflicting_rows)} 条标签冲突记录"
+                f"（{len(conflicting_groups)} 个内容组），请人工复核"
+            )
+            train_df = train_df[~train_df['_group_id'].isin(conflicting_groups)]
+
+        before_dedup = len(train_df)
+        train_df = train_df.drop_duplicates(subset=['_group_id'], keep='first')
+        if before_dedup != len(train_df):
+            print(f"✓ 训练包 train 切分中移除 {before_dedup - len(train_df)} 条重复内容组记录")
+
+        kept_indices = sorted(train_df.index.tolist() + other_df.index.tolist())
+        package_df = package_df.loc[kept_indices].reset_index(drop=True)
+
+    if package_df.empty:
+        if temp_dir:
+            shutil.rmtree(temp_dir, ignore_errors=True)
+        raise ValueError('训练包没有可用样本')
+    return TrainingPackage(package_df, root, temp_dir)
 
 
 class VideoDataset(Dataset):
@@ -338,17 +418,25 @@ class VideoDataset(Dataset):
         # 定义图像变换
         if transform is None:
             if is_training:
-                # 训练时使用数据增强
+                # 训练时使用更强的数据增强，抑制小样本过拟合
                 self.transform = transforms.Compose([
-                    transforms.Resize((config.IMAGE_SIZE, config.IMAGE_SIZE)),
-                    transforms.RandomHorizontalFlip(p=0.5),  # 随机水平翻转
-                    transforms.RandomRotation(10),           # 随机旋转±10度
-                    transforms.ColorJitter(brightness=0.2, contrast=0.2),  # 颜色抖动
+                    transforms.RandomResizedCrop(
+                        config.IMAGE_SIZE,
+                        scale=(0.75, 1.0),
+                        ratio=(0.85, 1.15),
+                    ),
+                    transforms.RandomHorizontalFlip(p=0.5),
+                    transforms.RandomRotation(10),
+                    transforms.RandomApply(
+                        [transforms.ColorJitter(brightness=0.25, contrast=0.25, saturation=0.2, hue=0.05)],
+                        p=0.8,
+                    ),
                     transforms.ToTensor(),
                     transforms.Normalize(
                         mean=[0.485, 0.456, 0.406],  # ImageNet均值
                         std=[0.229, 0.224, 0.225]    # ImageNet标准差
-                    )
+                    ),
+                    transforms.RandomErasing(p=0.2, scale=(0.02, 0.15)),
                 ])
             else:
                 # 验证/测试时不使用数据增强
@@ -367,86 +455,56 @@ class VideoDataset(Dataset):
         """返回数据集大小"""
         return len(self.df)
     
+    def _subsample_image_paths(self, image_paths):
+        """训练时随机对多图样本做子采样，打破图片数量的虚假相关性。"""
+        paths = list(image_paths)
+        if (
+            self.is_training
+            and getattr(self.config, 'USE_ADVERSARIAL_AUGMENT', False)
+            and len(paths) > 1
+        ):
+            prob = float(
+                getattr(
+                    self.config,
+                    'IMAGE_SUBSAMPLE_PROB',
+                    getattr(self.config, 'SINGLE_IMAGE_DROP_PROB', 0.35),
+                )
+            )
+            if random.random() < prob:
+                k = random.randint(1, len(paths) - 1)
+                return random.sample(paths, k)
+        return paths
+
     def _load_images(self, folder_path):
         """
         加载视频缩略图
-        
+
         Args:
             folder_path: 图片文件夹路径
-            
+
         Returns:
             图像张量列表和有效图片数量
         """
-        # 获取所有图片路径（支持jpg、gif、png混合）
-        image_paths = sorted(
-            glob.glob(os.path.join(folder_path, "*.jpg")) +
-            glob.glob(os.path.join(folder_path, "*.gif")) +
-            glob.glob(os.path.join(folder_path, "*.png")) +
-            glob.glob(os.path.join(folder_path, "*.jpeg")) +
-            glob.glob(os.path.join(folder_path, "*.webp"))
-        )
-        
-        # 对抗性数据增强：训练时随机将多图样本裁剪为单图
-        # 这样可以防止模型依赖"图片数量"这个虚假特征
-        use_single_image = False
-        if (self.is_training and 
-            hasattr(self.config, 'USE_ADVERSARIAL_AUGMENT') and 
-            self.config.USE_ADVERSARIAL_AUGMENT and
-            len(image_paths) > 1):
-            # 以配置的概率随机裁剪为单图
-            drop_prob = getattr(self.config, 'SINGLE_IMAGE_DROP_PROB', 0.3)
-            if random.random() < drop_prob:
-                use_single_image = True
-                # 随机选择一张图片
-                image_paths = [random.choice(image_paths)]
-        
-        images = []
-        for img_path in image_paths[:self.config.MAX_IMAGES_PER_VIDEO]:
-            try:
-                # 打开图片并转换为RGB格式（处理GIF取第一帧）
-                img = Image.open(img_path)
-                if img.mode != 'RGB':
-                    img = img.convert('RGB')
-                # 应用变换
-                img_tensor = self.transform(img)
-                images.append(img_tensor)
-            except Exception as e:
-                print(f"警告: 无法加载图片 {img_path}: {e}")
-                continue
-        
-        # 如果没有成功加载任何图片，创建一个空白图片
-        if len(images) == 0:
-            blank_img = torch.zeros(3, self.config.IMAGE_SIZE, self.config.IMAGE_SIZE)
-            images.append(blank_img)
-        
-        # 记录实际图片数量
-        num_images = len(images)
-        
-        # 填充到固定数量的图片
-        while len(images) < self.config.MAX_IMAGES_PER_VIDEO:
-            # 用零张量填充
-            images.append(torch.zeros(3, self.config.IMAGE_SIZE, self.config.IMAGE_SIZE))
-        
-        # 堆叠成一个张量 [MAX_IMAGES, 3, H, W]
-        images_tensor = torch.stack(images)
-        
-        return images_tensor, num_images
+        image_paths = _list_image_files(folder_path)
+        return self._load_images_from_path_list(image_paths)
     
     
     def _encode_text(self, title):
         """
         使用BERT分词器编码标题文本
-        
+
         Args:
             title: 视频标题字符串
-            
+
         Returns:
             input_ids, attention_mask 张量
         """
         # 处理空标题
-        if pd.isna(title) or title.strip() == "":
+        if pd.isna(title) or str(title).strip() == "":
             title = "[PAD]"
-        
+        else:
+            title = str(title)
+
         # BERT分词
         encoding = self.tokenizer(
             title,
@@ -455,23 +513,58 @@ class VideoDataset(Dataset):
             max_length=self.config.MAX_TEXT_LENGTH,
             return_tensors='pt'
         )
-        
-        return encoding['input_ids'].squeeze(0), encoding['attention_mask'].squeeze(0)
+
+        input_ids = encoding['input_ids'].squeeze(0)
+        attention_mask = encoding['attention_mask'].squeeze(0)
+
+        # 文本 token dropout：抑制小样本下的标题死记硬背
+        drop_prob = float(getattr(self.config, 'TEXT_TOKEN_DROP_PROB', 0.0))
+        if self.is_training and drop_prob > 0.0:
+            special_ids = set()
+            for attr in ('cls_token_id', 'sep_token_id', 'pad_token_id'):
+                token_id = getattr(self.tokenizer, attr, None)
+                if token_id is not None:
+                    special_ids.add(int(token_id))
+            content_positions = [
+                pos for pos in range(attention_mask.size(0))
+                if int(attention_mask[pos].item()) == 1
+                and int(input_ids[pos].item()) not in special_ids
+            ]
+            if len(content_positions) >= 3:
+                attention_mask = attention_mask.clone()
+                drop_candidates = [pos for pos in content_positions if random.random() < drop_prob]
+                max_drops = len(content_positions) - 2
+                if len(drop_candidates) > max_drops:
+                    drop_candidates = random.sample(drop_candidates, max_drops)
+                for pos in drop_candidates:
+                    attention_mask[pos] = 0
+
+        return input_ids, attention_mask
     
     def _load_images_from_path_list(self, image_paths):
-        images = []
         paths = list(image_paths) if isinstance(image_paths, (list, tuple)) else []
-        for img_path in paths[: self.config.MAX_IMAGES_PER_VIDEO]:
+        selected_paths = self._subsample_image_paths(paths)
+        target_count = min(len(selected_paths), self.config.MAX_IMAGES_PER_VIDEO)
+        if len(selected_paths) < len(paths):
+            selected_set = set(selected_paths)
+            remaining_paths = [p for p in paths if p not in selected_set]
+            candidate_paths = selected_paths + remaining_paths
+        else:
+            candidate_paths = selected_paths
+
+        images = []
+        for img_path in candidate_paths:
+            if len(images) >= target_count:
+                break
             try:
-                img = Image.open(img_path)
-                if img.mode != 'RGB':
-                    img = img.convert('RGB')
-                images.append(self.transform(img))
+                with Image.open(img_path) as img:
+                    if img.mode != 'RGB':
+                        img = img.convert('RGB')
+                    images.append(self.transform(img))
             except Exception as exc:
                 print(f'警告: 无法加载图片 {img_path}: {exc}')
                 continue
-        if len(images) == 0:
-            images.append(torch.zeros(3, self.config.IMAGE_SIZE, self.config.IMAGE_SIZE))
+
         num_images = len(images)
         while len(images) < self.config.MAX_IMAGES_PER_VIDEO:
             images.append(torch.zeros(3, self.config.IMAGE_SIZE, self.config.IMAGE_SIZE))
@@ -491,11 +584,13 @@ class VideoDataset(Dataset):
 
         if self.package_mode and 'image_paths' in row and isinstance(row['image_paths'], (list, tuple)):
             images, num_images = self._load_images_from_path_list(row['image_paths'])
+        elif '_valid_image_paths' in row and isinstance(row['_valid_image_paths'], (list, tuple)):
+            images, num_images = self._load_images_from_path_list(row['_valid_image_paths'])
         else:
             folder_path = os.path.join(
                 self.config.DATA_DIR,
-                row['dataset_folder'],
-                row['video_id']
+                str(row['dataset_folder']),
+                str(row['video_id']),
             )
             images, num_images = self._load_images(folder_path)
         
@@ -505,6 +600,17 @@ class VideoDataset(Dataset):
         # 获取标签
         label = row['label']
         
+        sample_idx = (
+            int(row['_sample_idx'])
+            if '_sample_idx' in row and pd.notna(row['_sample_idx'])
+            else int(idx)
+        )
+        sample_weight = (
+            float(row['_sample_weight'])
+            if '_sample_weight' in row and pd.notna(row['_sample_weight'])
+            else 1.0
+        )
+
         return {
             'images': images,                        # [MAX_IMAGES, 3, H, W]
             'num_images': num_images,                # 实际图片数量
@@ -513,5 +619,7 @@ class VideoDataset(Dataset):
             'label': torch.tensor(label, dtype=torch.float32),
             'video_id': row['video_id'],
             'title': str(row['title']),
-            'dataset_folder': row['dataset_folder']
+            'dataset_folder': row['dataset_folder'],
+            'sample_idx': sample_idx,
+            'sample_weight': torch.tensor(sample_weight, dtype=torch.float32),
         }
