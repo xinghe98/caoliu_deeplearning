@@ -66,6 +66,7 @@ env/
 # ==================== Jupyter ====================
 .ipynb_checkpoints/
 *.ipynb
+!colab_train_v3.ipynb
 
 # ==================== macOS ====================
 .DS_Store
