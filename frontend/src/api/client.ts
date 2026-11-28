@@ -2,6 +2,10 @@ import type { ApiError } from './types'
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? ''
 
+export function apiUrl(path: string): string {
+  return `${API_BASE}${path}`
+}
+
 function getCookie(name: string): string | null {
   const match = document.cookie.match(new RegExp(`(?:^|; )${name.replace(/[$()*+.?[\\\]^{|}]/g, '\\$&')}=([^;]*)`))
   return match ? decodeURIComponent(match[1]) : null
@@ -45,7 +49,7 @@ export async function api<T>(
     headers.set('Idempotency-Key', options.idempotencyKey)
   }
 
-  const response = await fetch(`${API_BASE}${path}`, {
+  const response = await fetch(apiUrl(path), {
     ...options,
     headers,
     credentials: 'include',
@@ -67,7 +71,7 @@ export async function api<T>(
 }
 
 export function mediaUrl(contentId: string, mediaId: string): string {
-  return `${API_BASE}/api/v1/contents/${contentId}/media/${mediaId}`
+  return apiUrl(`/api/v1/contents/${contentId}/media/${mediaId}`)
 }
 
 export function magnetSummary(magnet: string): string {

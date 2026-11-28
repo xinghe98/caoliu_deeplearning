@@ -1,4 +1,4 @@
-import { api } from './client'
+import { api, apiUrl } from './client'
 import type {
   CandidateComparison,
   ContentPage,
@@ -9,6 +9,8 @@ import type {
   LabelEventRead,
   LabelResultRead,
   ModelRead,
+  OnlinePredictResult,
+  RequeueResult,
   SessionRead,
   TrainingSnapshotRead,
   TrainingStatusRead,
@@ -76,8 +78,12 @@ export const labelsApi = {
 export const trainingApi = {
   status: () => api<TrainingStatusRead>('/api/v1/training/status'),
   snapshots: () => api<TrainingSnapshotRead[]>('/api/v1/training/snapshots'),
-  createSnapshot: () => api<TrainingSnapshotRead>('/api/v1/training/snapshots', { method: 'POST' }),
-  downloadUrl: (id: string) => `/api/v1/training/snapshots/${id}/download`,
+  createSnapshot: (options?: { include_external?: boolean }) =>
+    api<TrainingSnapshotRead>('/api/v1/training/snapshots', {
+      method: 'POST',
+      json: { include_external: Boolean(options?.include_external) },
+    }),
+  downloadUrl: (id: string) => apiUrl(`/api/v1/training/snapshots/${encodeURIComponent(id)}/download`),
   importCandidate: (file: File, version?: string) => {
     const form = new FormData()
     form.append('archive', file)
@@ -93,11 +99,32 @@ export const modelsApi = {
     api<ModelRead>(`/api/v1/models/${id}/activate?force=${force ? 'true' : 'false'}`, { method: 'POST' }),
   reject: (id: string) => api<ModelRead>(`/api/v1/models/${id}/reject`, { method: 'POST' }),
   rollback: (id: string) => api<ModelRead>(`/api/v1/models/${id}/rollback`, { method: 'POST' }),
+  downloadBundleUrl: (id: string) => apiUrl(`/api/v1/models/${encodeURIComponent(id)}/download`),
+  artifactUrl: (id: string, name: string) =>
+    apiUrl(`/api/v1/models/${encodeURIComponent(id)}/artifacts/${encodeURIComponent(name)}`),
+  predictOnline: (params: { files: File[]; title?: string; version?: string }) => {
+    const form = new FormData()
+    for (const file of params.files) {
+      form.append('files', file)
+    }
+    if (params.title?.trim()) {
+      form.append('title', params.title.trim())
+    }
+    if (params.version?.trim()) {
+      form.append('version', params.version.trim())
+    }
+    return api<OnlinePredictResult>('/api/v1/models/predict', { method: 'POST', formData: form })
+  },
 }
 
 export const jobsApi = {
   list: () => api<JobRead[]>('/api/v1/jobs?limit=50'),
   stats: () => api<JobStats>('/api/v1/jobs/stats'),
+  requeue: (onlyMissing = true, limit?: number) =>
+    api<RequeueResult>('/api/v1/jobs/requeue', {
+      method: 'POST',
+      json: limit != null ? { only_missing: onlyMissing, limit } : { only_missing: onlyMissing },
+    }),
 }
 
 export const healthApi = {

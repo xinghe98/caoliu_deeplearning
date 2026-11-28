@@ -67,12 +67,34 @@ async def require_api_key(x_api_key: Optional[str] = Header(None)):
         raise HTTPException(status_code=401, detail="Invalid API key")
 
 
+def _enrich_prediction(pred_instance, item):
+    if not isinstance(item, dict) or item.get("status") == "error":
+        return item
+    enriched = dict(item)
+    enriched.setdefault("temperature", float(getattr(pred_instance, "temperature", 1.0)))
+    enriched.setdefault("calibration_bias", float(getattr(pred_instance, "calibration_bias", 0.0)))
+    return enriched
+
+
+def _model_info():
+    pred = get_predictor()
+    return {
+        "model_version": getattr(pred, "model_version", 3),
+        "decision_threshold": float(getattr(pred, "decision_threshold", 0.5)),
+        "temperature": float(getattr(pred, "temperature", 1.0)),
+        "calibration_bias": float(getattr(pred, "calibration_bias", 0.0)),
+    }
+
+
 def _predict_folder(folder_path, title):
-    return get_predictor().predict(folder_path, title)
+    pred = get_predictor()
+    return _enrich_prediction(pred, pred.predict(folder_path, title))
 
 
 def _predict_batch(video_list):
-    return get_predictor().predict_batch(video_list, show_progress=False)
+    pred = get_predictor()
+    results = pred.predict_batch(video_list, show_progress=False)
+    return [_enrich_prediction(pred, item) for item in results]
 
 
 def _address_is_blocked(address):
@@ -178,6 +200,8 @@ class PredictResponse(BaseModel):
     label: str
     confidence: float
     decision_threshold: float
+    temperature: float = 1.0
+    calibration_bias: float = 0.0
     model_version: int
 
 
@@ -192,6 +216,24 @@ class BatchPredictResponse(BaseModel):
 @app.get("/health")
 async def health():
     return {"status": "ok"}
+
+
+class ModelInfoResponse(BaseModel):
+    model_version: int | str
+    decision_threshold: float
+    temperature: float
+    calibration_bias: float
+
+
+@app.get("/model", response_model=ModelInfoResponse, dependencies=[Depends(require_api_key)])
+async def model_info():
+    """当前加载模型的版本与校准参数"""
+    try:
+        return await anyio.to_thread.run_sync(_model_info)
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @app.post("/predict", response_model=PredictResponse, dependencies=[Depends(require_api_key)])

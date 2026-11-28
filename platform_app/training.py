@@ -12,6 +12,8 @@ from fastapi import HTTPException
 from sqlalchemy import delete, exists, select
 from sqlalchemy.orm import Session, selectinload
 
+from dataset import _is_valid_image
+
 from .config import get_settings
 from .domain.splits import stable_split
 from .models import ContentItem, LabelEvent, SnapshotLabelEvent, TrainingSnapshot, ViewEvent, utcnow
@@ -43,8 +45,8 @@ def _manifest_rows(session: Session, include_external: bool = False):
             # External test stays locked outside gradient packages by default.
             continue
         valid_media = [
-            media for media in content.media
-            if Path(media.source_path).is_file() and media.status == 'ready'
+            media for media in sorted(content.media, key=lambda item: item.ordinal)
+            if media.status == 'ready' and Path(media.source_path).is_file() and _is_valid_image(media.source_path)
         ]
         if not valid_media:
             continue
@@ -120,6 +122,9 @@ def _write_snapshot_archive(
     split_bytes: bytes,
     manifest_hash: str,
     split_summary: dict,
+    positive_count: int | None = None,
+    negative_count: int | None = None,
+    include_external: bool = False,
 ) -> None:
     archive_path.parent.mkdir(parents=True, exist_ok=True)
     temp_path = archive_path.with_name(archive_path.name + '.tmp')
@@ -127,22 +132,43 @@ def _write_snapshot_archive(
         'manifest.csv': hashlib.sha256(manifest_bytes).hexdigest(),
         'split_manifest.csv': hashlib.sha256(split_bytes).hexdigest(),
     }
+    pos_count = sum(row['label'] == 1 for row in rows) if positive_count is None else int(positive_count)
+    neg_count = sum(row['label'] == 0 for row in rows) if negative_count is None else int(negative_count)
     try:
         with zipfile.ZipFile(temp_path, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
             archive.writestr('manifest.csv', manifest_bytes)
             archive.writestr('split_manifest.csv', split_bytes)
             config_bytes = json.dumps({
+                'format_version': 3,
                 'snapshot_id': snapshot_id,
                 'manifest_hash': manifest_hash,
                 'split_summary': split_summary,
+                'sample_count': len(rows),
+                'positive_count': pos_count,
+                'negative_count': neg_count,
+                'include_external': bool(include_external),
                 'image_root': 'images',
             }, ensure_ascii=False, indent=2).encode('utf-8')
             archive.writestr('config.json', config_bytes)
             sha_entries['config.json'] = hashlib.sha256(config_bytes).hexdigest()
             readme = (
-                '# 训练快照\n\n'
+                '# 训练快照 (v3)\n\n'
                 '使用 `manifest.csv` 与 `split_manifest.csv` 固定数据切分；不得在远端重新随机划分。\n'
-                '`external_test` 与 `production_shadow_test` 不得进入训练梯度。\n'
+                '`external_test` 与 `production_shadow_test` 不得进入训练梯度。\n\n'
+                '## GPU 训练与回传工作流\n\n'
+                '1. 直接使用本快照训练（冻结主干 + OOF 脏标签过滤 + 动态高损裁剪 + Platt 校准）：\n'
+                '   ```bash\n'
+                '   python train.py --package <snapshot.zip> --output-dir ./outputs/run1 --run-id run1\n'
+                '   ```\n\n'
+                '2. 整合历史数据目录与多个导出快照（可选）：\n'
+                '   ```bash\n'
+                '   python merge_datasets.py --output ./merged_dataset --zip ./merged_dataset.zip --overwrite\n'
+                '   python train.py --package ./merged_dataset.zip --output-dir ./outputs/run1 --run-id run1\n'
+                '   ```\n\n'
+                '3. 打包候选模型与诊断产物回传平台：\n'
+                '   ```bash\n'
+                '   python pack_candidate.py --source-dir ./outputs/run1 --output candidate_run1.zip --run-id run1\n'
+                '   ```\n'
             ).encode('utf-8')
             archive.writestr('README_TRAINING.md', readme)
             sha_entries['README_TRAINING.md'] = hashlib.sha256(readme).hexdigest()
@@ -171,7 +197,7 @@ def _abandon_snapshot(session: Session, snapshot_id: str) -> None:
     session.commit()
 
 
-def create_snapshot(session: Session) -> TrainingSnapshot:
+def create_snapshot(session: Session, *, include_external: bool = False) -> TrainingSnapshot:
     if session.get_bind().dialect.name != 'sqlite':
         raise RuntimeError('训练快照目前仅支持 SQLite，以保证标签边界一致性')
 
@@ -186,10 +212,11 @@ def create_snapshot(session: Session) -> TrainingSnapshot:
             )
         )
     ).all())
-    rows = _manifest_rows(session, include_external=False)
+    rows = _manifest_rows(session, include_external=include_external)
     positive_count = sum(row['label'] == 1 for row in rows)
     negative_count = sum(row['label'] == 0 for row in rows)
     if positive_count == 0 or negative_count == 0:
+        session.rollback()
         raise HTTPException(status_code=422, detail='训练包至少需要一条喜欢和一条不喜欢标签')
 
     manifest_bytes, split_bytes, manifest_hash, split_summary = _build_manifest_payload(rows)
@@ -223,6 +250,9 @@ def create_snapshot(session: Session) -> TrainingSnapshot:
             split_bytes=split_bytes,
             manifest_hash=manifest_hash,
             split_summary=split_summary,
+            positive_count=positive_count,
+            negative_count=negative_count,
+            include_external=include_external,
         )
     except Exception:
         session.rollback()

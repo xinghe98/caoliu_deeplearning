@@ -20,6 +20,7 @@ export type ContentRead = {
   labeled_at: string | null
   media: MediaRead[]
   probability: number | null
+  prediction?: number | null
   decision_threshold: number | null
   model_version: string | null
   dataset_role: string
@@ -76,6 +77,39 @@ export type JobStats = {
   active_model_version: string | null
 }
 
+export type NoiseFilterSummary = {
+  enabled?: boolean
+  suspected_count?: number
+  removed_count?: number
+  total_train_samples?: number
+  suspected_rate?: number
+  [k: string]: unknown
+}
+
+export type ModelMetrics = {
+  loss?: number | null
+  val_loss?: number | null
+  log_loss?: number | null
+  pr_auc?: number | null
+  roc_auc?: number | null
+  precision?: number | null
+  recall?: number | null
+  f1?: number | null
+  ece?: number | null
+  brier?: number | null
+  brier_score?: number | null
+  calibration_bias?: number | null
+  format_version?: number | null
+  dynamic_high_loss_count?: number | null
+  validation_error_count?: number | null
+  external_test_error_count?: number | null
+  validation?: Record<string, unknown>
+  external_test?: Record<string, unknown>
+  noise_filter?: NoiseFilterSummary
+  artifact_files?: string[]
+  [k: string]: unknown
+}
+
 export type ModelRead = {
   id: string
   version: string
@@ -83,7 +117,10 @@ export type ModelRead = {
   checkpoint_path: string
   decision_threshold: number
   temperature: number
-  metrics: Record<string, unknown>
+  calibration_bias: number
+  format_version?: number | null
+  artifact_files?: string[]
+  metrics: ModelMetrics
   data_manifest_hash: string
   created_at: string
   activated_at: string | null
@@ -98,6 +135,7 @@ export type TrainingSnapshotRead = {
   negative_count: number
   manifest_hash: string
   created_at: string
+  split_summary?: Record<string, number>
 }
 
 export type TrainingStatusRead = {
@@ -112,6 +150,24 @@ export type CandidateComparison = {
   active: ModelRead | null
   warnings: string[]
   hard_blocks: string[]
+}
+
+export type OnlinePredictResult = {
+  probability: number
+  prediction: number
+  label: string
+  confidence: number
+  decision_threshold: number
+  temperature: number
+  calibration_bias: number
+  model_version: string
+}
+
+export type RequeueResult = {
+  queued: number
+  skipped: number
+  pending_jobs: number
+  model_version: string
 }
 
 export type ApiError = {

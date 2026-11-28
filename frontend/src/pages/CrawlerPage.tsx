@@ -1,11 +1,27 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { healthApi, jobsApi } from '../api/endpoints'
-import { BookmarkCheck, Activity, Cpu, CheckCircle2, AlertCircle, RefreshCw } from 'lucide-react'
+import { HttpError } from '../api/client'
+import { useToast } from '../components/Toast'
+import { BookmarkCheck, Activity, Cpu, CheckCircle2, AlertCircle, RefreshCw, Play, RotateCcw } from 'lucide-react'
 
 export function CrawlerPage() {
+  const queryClient = useQueryClient()
+  const { push } = useToast()
   const jobs = useQuery({ queryKey: ['jobs'], queryFn: jobsApi.list, refetchInterval: 5000 })
   const stats = useQuery({ queryKey: ['job-stats'], queryFn: jobsApi.stats, refetchInterval: 3000 })
   const worker = useQuery({ queryKey: ['health-worker'], queryFn: healthApi.worker, refetchInterval: 5000 })
+
+  const requeue = useMutation({
+    mutationFn: (onlyMissing: boolean) => jobsApi.requeue(onlyMissing),
+    onSuccess: (res) => {
+      push({ message: `已入队 ${res.queued} 条预测任务` })
+      void queryClient.invalidateQueries({ queryKey: ['job-stats'] })
+      void queryClient.invalidateQueries({ queryKey: ['jobs'] })
+      void queryClient.invalidateQueries({ queryKey: ['contents'] })
+      void queryClient.invalidateQueries({ queryKey: ['feed'] })
+    },
+    onError: (err) => push({ message: err instanceof HttpError ? err.detail : '触发预测队列失败' }),
+  })
 
   const s = stats.data
   const scored = s?.scored_contents ?? 0
@@ -38,7 +54,27 @@ export function CrawlerPage() {
               {remaining > 0 ? ` · 队列排队中 ${remaining}` : ''}
             </p>
           </div>
-          <div className="text-4xl font-extrabold tabular-nums text-[#5B4EFF]">{pct}%</div>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              disabled={requeue.isPending}
+              onClick={() => requeue.mutate(true)}
+              className="primary-button text-xs font-bold inline-flex items-center gap-1.5 rounded-full px-4 py-2 disabled:opacity-50"
+            >
+              <Play size={14} />
+              {requeue.isPending && requeue.variables === true ? '正在入队...' : '补齐缺失预测'}
+            </button>
+            <button
+              type="button"
+              disabled={requeue.isPending}
+              onClick={() => requeue.mutate(false)}
+              className="quiet-button text-xs font-bold inline-flex items-center gap-1.5 rounded-full px-4 py-2 disabled:opacity-50"
+            >
+              <RotateCcw size={14} />
+              {requeue.isPending && requeue.variables === false ? '重算入队中...' : '全量重算当前模型'}
+            </button>
+            <div className="text-3xl sm:text-4xl font-extrabold tabular-nums text-[#5B4EFF] ml-1">{pct}%</div>
+          </div>
         </div>
 
         <div className="h-3 overflow-hidden rounded-full bg-slate-200/60 border border-white/40">
@@ -71,8 +107,9 @@ export function CrawlerPage() {
         ) : null}
 
         {total > 0 && scored === 0 && remaining === 0 ? (
-          <div className="flex items-center gap-2 rounded-2xl bg-rose-500/10 p-4 text-xs font-bold text-rose-700 border border-rose-200">
-            <AlertCircle size={16} /> 尚无打分任务。可在终端命令行运行：<code className="font-mono text-slate-900 bg-white px-2.5 py-1 rounded-md border border-slate-200 shadow-xs">python -m platform_app.requeue_predictions</code>
+          <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-rose-500/10 p-4 text-xs font-bold text-rose-700 border border-rose-200">
+            <AlertCircle size={16} /> 当前活跃模型尚无打分记录。可点击上方「补齐缺失预测」按钮，或在终端执行：
+            <code className="font-mono text-slate-900 bg-white px-2.5 py-1 rounded-md border border-slate-200 shadow-xs">python -m platform_app.requeue_predictions</code>
           </div>
         ) : null}
       </section>

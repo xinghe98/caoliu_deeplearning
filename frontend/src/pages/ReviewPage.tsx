@@ -12,6 +12,12 @@ function scoreText(item: ContentRead) {
   return `${(item.probability * 100).toFixed(1)}%`
 }
 
+function isPositivePrediction(item: ContentRead) {
+  const threshold = item.decision_threshold ?? 0.5
+  if (item.prediction != null) return item.prediction === 1
+  return item.probability != null && item.probability >= threshold
+}
+
 export function ReviewPage() {
   const queryClient = useQueryClient()
   const [imageIndex, setImageIndex] = useState(0)
@@ -124,13 +130,31 @@ export function ReviewPage() {
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2.5 rounded-full border border-white/90 bg-white/80 backdrop-blur-2xl px-4 sm:px-5 py-2 sm:py-2.5 text-xs font-bold shadow-xs">
-            <span className={`status-dot ${current.probability == null ? 'bg-slate-400' : current.probability >= 0.6 ? 'bg-[#5B4EFF]' : 'bg-amber-500'}`} />
-            <span className="text-slate-500">模型偏好度：</span>
-            <span className="font-extrabold text-slate-900 text-xs sm:text-sm">
-              {current.probability == null ? '待计算' : scoreText(current)}
-            </span>
-          </div>
+          {(() => {
+            const threshold = current.decision_threshold ?? 0.5
+            const positive = isPositivePrediction(current)
+            return (
+              <div
+                className={`flex flex-wrap items-center gap-2 rounded-full border backdrop-blur-2xl px-4 sm:px-5 py-2 sm:py-2.5 text-xs font-bold shadow-xs ${
+                  positive
+                    ? 'border-[#5B4EFF]/35 bg-[#EEECFF]/90 text-slate-900'
+                    : 'border-white/90 bg-white/80 text-slate-900'
+                }`}
+              >
+                <span
+                  className={`status-dot ${
+                    current.probability == null ? 'bg-slate-400' : positive ? 'bg-[#5B4EFF]' : 'bg-amber-500'
+                  }`}
+                />
+                <span className="text-slate-500">模型偏好度：</span>
+                <span className={`font-extrabold text-xs sm:text-sm ${positive ? 'text-[#5B4EFF]' : 'text-slate-900'}`}>
+                  {current.probability == null
+                    ? '待计算'
+                    : `${scoreText(current)}（阈值 ${(threshold * 100).toFixed(1)}%）`}
+                </span>
+              </div>
+            )
+          })()}
         </div>
       </div>
 

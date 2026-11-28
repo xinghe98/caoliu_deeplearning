@@ -13,6 +13,12 @@ function scoreText(item: ContentRead) {
   return `${(item.probability * 100).toFixed(1)}%`
 }
 
+function isPositivePrediction(item: ContentRead) {
+  const threshold = item.decision_threshold ?? 0.5
+  if (item.prediction != null) return item.prediction === 1
+  return item.probability != null && item.probability >= threshold
+}
+
 function labelText(item: ContentRead) {
   if (item.current_label === 1) return item.is_watched ? '喜欢 · 已看' : '喜欢'
   if (item.current_label === 0) return item.is_watched ? '不喜欢 · 已看' : '不喜欢'
@@ -112,9 +118,26 @@ export function ContentDetailPage() {
           <span className="inline-flex items-center gap-1.5 rounded-full border border-white/90 bg-white/80 backdrop-blur-2xl px-4 py-1.5 text-slate-800 shadow-xs">
             <Tag size={13} className="text-[#5B4EFF]" /> 人工：{labelText(current)}
           </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#5B4EFF] px-4 py-1.5 text-white shadow-[0_4px_14px_rgba(91,78,255,0.38)]">
-            <Cpu size={13} /> 模型建议：{scoreText(current)}
-          </span>
+          {(() => {
+            const threshold = current.decision_threshold ?? 0.5
+            const positive = isPositivePrediction(current)
+            return (
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 ${
+                  current.probability == null
+                    ? 'border border-white/90 bg-white/80 backdrop-blur-2xl text-slate-600 shadow-xs'
+                    : positive
+                      ? 'bg-[#5B4EFF] text-white shadow-[0_4px_14px_rgba(91,78,255,0.38)]'
+                      : 'border border-slate-300/80 bg-white/85 backdrop-blur-2xl text-slate-700 shadow-xs'
+                }`}
+              >
+                <Cpu size={13} className={positive ? 'text-white' : 'text-[#5B4EFF]'} />
+                {current.probability == null
+                  ? '模型建议：待预测'
+                  : `模型建议：${scoreText(current)} · ${positive ? '好看' : '低匹配'}（阈值 ${(threshold * 100).toFixed(1)}%）`}
+              </span>
+            )
+          })()}
         </div>
       </div>
 

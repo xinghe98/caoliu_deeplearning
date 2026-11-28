@@ -1,14 +1,20 @@
 from contextlib import asynccontextmanager
+import inspect
 from pathlib import Path
+import re
 import secrets
+import tempfile
+import threading
 
-from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, Response, UploadFile
+import anyio
+from fastapi import Body, Depends, FastAPI, File, Form, Header, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from . import candidates as candidates_module
 from .auth import (
     COOKIE_NAME,
     check_login_rate_limit,
@@ -26,6 +32,7 @@ from .config import get_settings
 from .database import configure_engine, get_session
 from .domain.labels import LabelConflictError, apply_label, undo_label
 from .domain.search import parse_search_tokens
+from .model_manager import ModelManager
 from .models import (
     AuthSession,
     ContentItem,
@@ -56,8 +63,12 @@ from .schemas import (
     LoginRequest,
     ModelRead,
     ModelRegister,
+    OnlinePredictResult,
+    RequeueRequest,
+    RequeueResult,
     SessionRead,
     SetupAdmin,
+    TrainingSnapshotCreate,
     TrainingSnapshotRead,
     TrainingStatusRead,
     WatchedUpdate,
@@ -78,6 +89,7 @@ from .services import (
     parse_score_cursor,
     queue_prediction_job,
     queue_missing_predictions_for_model,
+    requeue_predictions_for_model,
     save_idempotent_response,
     set_content_watched,
     validate_media_path,
@@ -85,6 +97,82 @@ from .services import (
     watched_exists_clause,
 )
 from .training import create_snapshot
+
+
+_web_model_manager = ModelManager()
+_web_predict_lock = threading.Lock()
+ONLINE_PREDICT_ALLOWED_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.gif', '.webp'}
+ONLINE_PREDICT_MAX_FILES = 8
+ONLINE_PREDICT_MAX_FILE_BYTES = 10 * 1024 * 1024
+ONLINE_PREDICT_MAX_TOTAL_BYTES = 32 * 1024 * 1024
+ONLINE_PREDICT_CHUNK_BYTES = 64 * 1024
+ARTIFACT_MEDIA_TYPES = {
+    '.csv': 'text/csv',
+    '.json': 'application/json',
+    '.png': 'image/png',
+    '.pth': 'application/octet-stream',
+}
+
+
+def _safe_filename_token(raw: str) -> str:
+    return re.sub(r'[^A-Za-z0-9._-]+', '_', raw).strip('_') or 'model'
+
+
+def _metric_float(metrics: dict | None, key: str) -> float | None:
+    if not isinstance(metrics, dict):
+        return None
+    val = metrics.get(key)
+    if isinstance(val, (int, float)) and not isinstance(val, bool):
+        return float(val)
+    val_split = metrics.get('validation')
+    if isinstance(val_split, dict):
+        nested = val_split.get(key)
+        if isinstance(nested, (int, float)) and not isinstance(nested, bool):
+            return float(nested)
+    return None
+
+
+def _run_web_prediction(
+    session: Session,
+    saved_paths: list[Path],
+    title: str,
+    version: str | None,
+) -> OnlinePredictResult:
+    with _web_predict_lock:
+        if version:
+            model, predictor = _web_model_manager.load_version(session, version)
+        else:
+            model, predictor = _web_model_manager.load_active(session)
+        if hasattr(predictor, 'predict_from_paths'):
+            result = predictor.predict_from_paths(saved_paths, title)
+        else:
+            result = predictor.predict(str(saved_paths[0].parent), title)
+        temperature = float(getattr(predictor, 'temperature', model.temperature))
+        metrics_bias = (
+            (model.metrics or {}).get('calibration_bias', 0.0)
+            if isinstance(model.metrics, dict)
+            else 0.0
+        )
+        calibration_bias = float(
+            getattr(predictor, 'calibration_bias', metrics_bias if metrics_bias is not None else 0.0)
+        )
+        threshold = float(
+            result.get('decision_threshold', getattr(predictor, 'decision_threshold', model.decision_threshold))
+        )
+        prob = float(result['probability'])
+        pred = int(result.get('prediction', 1 if prob >= threshold else 0))
+        label = str(result.get('label', '好看' if pred == 1 else '不好看'))
+        confidence = float(result.get('confidence', prob if pred == 1 else (1.0 - prob)))
+        return OnlinePredictResult(
+            probability=prob,
+            prediction=pred,
+            label=label,
+            confidence=confidence,
+            decision_threshold=threshold,
+            temperature=temperature,
+            calibration_bias=calibration_bias,
+            model_version=model.version,
+        )
 
 
 def _run_startup_migrations() -> None:
@@ -607,16 +695,53 @@ def job_stats(session: Session = Depends(get_session), _user: User = Depends(req
         ) or 0)
 
     active = session.scalar(select(ModelVersion).where(ModelVersion.status == 'active'))
+    scored_contents = (
+        int(
+            session.scalar(
+                select(func.count(func.distinct(Prediction.content_id))).where(
+                    Prediction.model_version == active.version
+                )
+            )
+            or 0
+        )
+        if active is not None
+        else 0
+    )
     return JobStatsRead(
         contents_total=int(session.scalar(select(func.count()).select_from(ContentItem)) or 0),
         predictions_total=int(session.scalar(select(func.count()).select_from(Prediction)) or 0),
-        scored_contents=int(session.scalar(select(func.count(func.distinct(Prediction.content_id)))) or 0),
+        scored_contents=scored_contents,
         predict_pending=count_jobs('pending'),
         predict_running=count_jobs('running'),
         predict_succeeded=count_jobs('succeeded'),
         predict_failed=count_jobs('failed'),
         active_model_version=active.version if active else None,
     )
+
+
+@app.post('/api/v1/jobs/requeue', response_model=RequeueResult)
+def requeue_jobs(
+    payload: RequeueRequest | None = Body(default=None),
+    session: Session = Depends(get_session),
+    _user: User = Depends(require_user),
+    _: None = Depends(enforce_csrf),
+):
+    request_payload = payload or RequeueRequest()
+    active = session.scalar(select(ModelVersion).where(ModelVersion.status == 'active'))
+    if active is None:
+        from .default_model import ensure_default_model
+
+        active = ensure_default_model(session)
+    if active is None:
+        raise HTTPException(status_code=409, detail='当前没有可用的 active 模型')
+    stats = requeue_predictions_for_model(
+        session,
+        active.version,
+        only_missing=request_payload.only_missing,
+        limit=request_payload.limit,
+    )
+    session.commit()
+    return RequeueResult(**stats)
 
 
 @app.get('/api/v1/models', response_model=list[ModelRead])
@@ -636,17 +761,112 @@ def register_model(
         raise HTTPException(status_code=422, detail='模型文件不存在')
     if session.scalar(select(ModelVersion).where(ModelVersion.version == payload.version)):
         raise HTTPException(status_code=409, detail='模型版本已存在')
+    metrics = dict(payload.metrics or {})
+    if 'calibration_bias' not in metrics or metrics['calibration_bias'] is None:
+        metrics['calibration_bias'] = float(payload.calibration_bias)
     model = ModelVersion(
         version=payload.version,
         checkpoint_path=str(checkpoint),
         decision_threshold=payload.decision_threshold,
         temperature=payload.temperature,
-        metrics=payload.metrics,
+        metrics=metrics,
         data_manifest_hash=payload.data_manifest_hash,
     )
     session.add(model)
     session.commit()
     return model
+
+
+@app.post('/api/v1/models/predict', response_model=OnlinePredictResult)
+async def predict_online(
+    files: list[UploadFile] = File(...),
+    title: str = Form(default='', max_length=512),
+    version: str | None = Form(default=None),
+    session: Session = Depends(get_session),
+    _user: User = Depends(require_user),
+    _: None = Depends(enforce_csrf),
+):
+    if not files or len(files) > ONLINE_PREDICT_MAX_FILES:
+        raise HTTPException(status_code=422, detail=f'请上传 1 到 {ONLINE_PREDICT_MAX_FILES} 张图片')
+    clean_version = version.strip() if version and version.strip() else None
+    tmp_root = get_settings().platform_data_dir / 'tmp'
+    tmp_root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=tmp_root) as tmpdir:
+        saved_paths: list[Path] = []
+        total_bytes = 0
+        for index, upload in enumerate(files):
+            suffix = Path(upload.filename or '').suffix.lower()
+            if suffix not in ONLINE_PREDICT_ALLOWED_EXTENSIONS:
+                raise HTTPException(status_code=422, detail=f'不支持的图片格式: {suffix or "未知"}')
+            destination = Path(tmpdir) / f'image_{index:02d}{suffix}'
+            file_bytes = 0
+            with destination.open('wb') as handle:
+                while chunk := await upload.read(ONLINE_PREDICT_CHUNK_BYTES):
+                    file_bytes += len(chunk)
+                    total_bytes += len(chunk)
+                    if file_bytes > ONLINE_PREDICT_MAX_FILE_BYTES or total_bytes > ONLINE_PREDICT_MAX_TOTAL_BYTES:
+                        raise HTTPException(status_code=413, detail='上传图片体积超过限制（单张 10MB，总计 32MB）')
+                    handle.write(chunk)
+            if file_bytes == 0:
+                raise HTTPException(status_code=422, detail='上传的图片文件不能为空')
+            saved_paths.append(destination)
+        try:
+            return await anyio.to_thread.run_sync(
+                _run_web_prediction,
+                session,
+                saved_paths,
+                title,
+                clean_version,
+            )
+        except HTTPException:
+            raise
+        except (ValueError, RuntimeError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get('/api/v1/models/{model_id}/download')
+def download_model_bundle(
+    model_id: str,
+    session: Session = Depends(get_session),
+    _user: User = Depends(require_user),
+):
+    model = session.get(ModelVersion, model_id)
+    if model is None:
+        raise HTTPException(status_code=404, detail='模型不存在')
+    builder = getattr(candidates_module, 'build_model_bundle_zip', None)
+    if not callable(builder):
+        raise HTTPException(status_code=501, detail='模型打包功能尚未就绪')
+    zip_path = builder(model)
+    safe_version = _safe_filename_token(model.version)
+    return FileResponse(zip_path, filename=f'{safe_version}_package.zip', media_type='application/zip')
+
+
+@app.get('/api/v1/models/{model_id}/artifacts/{artifact_name}')
+def download_model_artifact(
+    model_id: str,
+    artifact_name: str,
+    session: Session = Depends(get_session),
+    _user: User = Depends(require_user),
+):
+    model = session.get(ModelVersion, model_id)
+    if model is None:
+        raise HTTPException(status_code=404, detail='模型不存在')
+    if '/' in artifact_name or '\\' in artifact_name or '..' in artifact_name:
+        raise HTTPException(status_code=404, detail='不支持的模型产物文件')
+    resolver = getattr(candidates_module, 'resolve_model_artifact', None)
+    if not callable(resolver):
+        raise HTTPException(status_code=501, detail='模型产物解析功能尚未就绪')
+    artifact_path = resolver(model.checkpoint_path, artifact_name)
+    suffix = artifact_path.suffix.lower()
+    media_type = ARTIFACT_MEDIA_TYPES.get(suffix, 'application/octet-stream')
+    if suffix == '.png':
+        return FileResponse(artifact_path, media_type=media_type)
+    safe_version = _safe_filename_token(model.version)
+    return FileResponse(
+        artifact_path,
+        filename=f'{safe_version}_{artifact_name}',
+        media_type=media_type,
+    )
 
 
 @app.post('/api/v1/models/{model_id}/activate', response_model=ModelRead)
@@ -662,11 +882,17 @@ def activate_model(
         raise HTTPException(status_code=404, detail='模型不存在')
     if not Path(model.checkpoint_path).is_file():
         raise HTTPException(status_code=422, detail='模型文件已缺失')
+    if (
+        isinstance(model.metrics, dict)
+        and model.metrics.get('format_version') is not None
+        and int(model.metrics['format_version']) < 3
+    ):
+        raise HTTPException(status_code=422, detail='模型 checkpoint 版本低于 v3，请使用新版训练脚本重新训练')
     active = session.scalar(select(ModelVersion).where(ModelVersion.status == 'active'))
     if active and isinstance(model.metrics, dict) and isinstance(active.metrics, dict):
-        cand = model.metrics.get('pr_auc')
-        act = active.metrics.get('pr_auc')
-        if isinstance(cand, (int, float)) and isinstance(act, (int, float)) and cand < act - 0.02 and not force:
+        cand = _metric_float(model.metrics, 'pr_auc')
+        act = _metric_float(active.metrics, 'pr_auc')
+        if cand is not None and act is not None and cand < act - 0.02 and not force:
             raise HTTPException(status_code=409, detail='候选 PR-AUC 低于 active 超过 0.02，请使用 force=true 覆盖')
     for row in session.scalars(select(ModelVersion).where(ModelVersion.status == 'active')).all():
         row.status = 'archived'
@@ -706,6 +932,12 @@ def rollback_model(
         raise HTTPException(status_code=404, detail='模型不存在')
     if not Path(model.checkpoint_path).is_file():
         raise HTTPException(status_code=422, detail='模型文件已缺失')
+    if (
+        isinstance(model.metrics, dict)
+        and model.metrics.get('format_version') is not None
+        and int(model.metrics['format_version']) < 3
+    ):
+        raise HTTPException(status_code=422, detail='模型 checkpoint 版本低于 v3，请使用新版训练脚本重新训练')
     for row in session.scalars(select(ModelVersion).where(ModelVersion.status == 'active')).all():
         row.status = 'archived'
     model.status = 'active'
@@ -742,10 +974,17 @@ def list_training_snapshots(session: Session = Depends(get_session), _user: User
 
 @app.post('/api/v1/training/snapshots', response_model=TrainingSnapshotRead, status_code=201)
 def build_training_snapshot(
+    payload: TrainingSnapshotCreate | None = Body(default=None),
     session: Session = Depends(get_session),
     _user: User = Depends(require_user),
     _: None = Depends(enforce_csrf),
 ):
+    include_external = bool(payload and payload.include_external)
+    params = inspect.signature(create_snapshot).parameters
+    if 'include_external' in params or any(
+        param.kind == inspect.Parameter.VAR_KEYWORD for param in params.values()
+    ):
+        return create_snapshot(session, include_external=include_external)
     return create_snapshot(session)
 
 
@@ -758,8 +997,10 @@ def download_training_snapshot(
     snapshot = session.get(TrainingSnapshot, snapshot_id)
     if snapshot is None:
         raise HTTPException(status_code=404, detail='训练快照不存在')
-    path = Path(snapshot.archive_path)
-    if not path.is_file():
+    if snapshot.status != 'ready':
+        raise HTTPException(status_code=409, detail='训练快照正在构建中')
+    path = Path(snapshot.archive_path) if snapshot.archive_path else None
+    if path is None or not path.is_file():
         raise HTTPException(status_code=410, detail='训练包文件已缺失')
     return FileResponse(path, filename=path.name, media_type='application/zip')
 
@@ -781,14 +1022,26 @@ def compare_candidate(model_id: str, session: Session = Depends(get_session), _u
     if candidate is None or candidate.status != 'candidate':
         raise HTTPException(status_code=404, detail='候选模型不存在')
     active = session.scalar(select(ModelVersion).where(ModelVersion.status == 'active'))
-    warnings = []
-    hard_blocks = []
+    warnings: list[str] = []
+    hard_blocks: list[str] = []
     if not Path(candidate.checkpoint_path).is_file():
         hard_blocks.append('候选 checkpoint 文件缺失')
-    candidate_pr_auc = candidate.metrics.get('pr_auc') if isinstance(candidate.metrics, dict) else None
-    active_pr_auc = active.metrics.get('pr_auc') if active and isinstance(active.metrics, dict) else None
-    if isinstance(candidate_pr_auc, (int, float)) and isinstance(active_pr_auc, (int, float)) and candidate_pr_auc < active_pr_auc - 0.02:
+    cand_metrics = candidate.metrics if isinstance(candidate.metrics, dict) else {}
+    act_metrics = active.metrics if active and isinstance(active.metrics, dict) else {}
+    if cand_metrics.get('format_version') is not None and int(cand_metrics['format_version']) < 3:
+        hard_blocks.append('候选模型 checkpoint 版本低于 v3，推理器不兼容')
+    candidate_pr_auc = _metric_float(cand_metrics, 'pr_auc')
+    active_pr_auc = _metric_float(act_metrics, 'pr_auc') if active else None
+    if candidate_pr_auc is not None and active_pr_auc is not None and candidate_pr_auc < active_pr_auc - 0.02:
         warnings.append('候选模型的 PR-AUC 比当前模型低超过 0.02')
+    cand_log_loss = _metric_float(cand_metrics, 'log_loss')
+    act_log_loss = _metric_float(act_metrics, 'log_loss') if active else None
+    if cand_log_loss is not None and act_log_loss is not None and cand_log_loss > act_log_loss + 0.05:
+        warnings.append('候选模型的校准 LogLoss 高于当前模型超过 0.05')
+    cand_ece = _metric_float(cand_metrics, 'ece')
+    act_ece = _metric_float(act_metrics, 'ece') if active else None
+    if cand_ece is not None and act_ece is not None and cand_ece > act_ece + 0.05:
+        warnings.append('候选模型的校准误差 (ECE) 高于当前模型超过 0.05')
     if candidate.data_manifest_hash == '':
         warnings.append('候选包未提供数据 manifest 哈希')
     return CandidateComparison(candidate=candidate, active=active, warnings=warnings, hard_blocks=hard_blocks)

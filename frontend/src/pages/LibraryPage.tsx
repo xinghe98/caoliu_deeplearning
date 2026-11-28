@@ -20,6 +20,12 @@ function scoreText(item: ContentRead) {
   return `${(item.probability * 100).toFixed(0)}%`
 }
 
+function isPositivePrediction(item: ContentRead) {
+  const threshold = item.decision_threshold ?? 0.5
+  if (item.prediction != null) return item.prediction === 1
+  return item.probability != null && item.probability >= threshold
+}
+
 function crawledAtText(createdAt: string) {
   const time = new Date(createdAt)
   if (Number.isNaN(time.getTime())) return '未知'
@@ -163,7 +169,9 @@ export function LibraryPage() {
       {remaining > 0 || (total > 0 && scored < total) ? (
         <div className="rounded-2xl sm:rounded-3xl border border-white/90 bg-white/70 backdrop-blur-2xl p-3.5 sm:p-5 shadow-xs">
           <div className="flex items-center justify-between gap-3 text-[0.7rem] sm:text-xs font-bold text-slate-600">
-            <span className="truncate">模型预测打分进度 ({scored}/{total}{remaining > 0 ? `，剩${remaining}` : ''})</span>
+            <span className="truncate">
+              模型{stats.data?.active_model_version ? ` (${stats.data.active_model_version})` : ''} 预测打分进度 ({scored}/{total}{remaining > 0 ? `，剩${remaining}` : ''})
+            </span>
             <span className="tabular-nums font-extrabold text-[#5B4EFF] text-xs sm:text-sm">{pct}%</span>
           </div>
           <div className="mt-2.5 h-2 sm:h-2.5 overflow-hidden rounded-full bg-slate-200/60 border border-white/40">
@@ -205,9 +213,27 @@ export function LibraryPage() {
                     </div>
                   )}
 
-                  <div className="absolute top-2 right-2 sm:top-3 sm:right-3 rounded-full bg-black/65 backdrop-blur-xl border border-white/20 px-2 sm:px-3 py-0.5 text-[0.65rem] sm:text-[0.72rem] font-extrabold text-white shadow-lg">
-                    {scoreText(item)}
-                  </div>
+                  {(() => {
+                    const positive = isPositivePrediction(item)
+                    const threshold = item.decision_threshold ?? 0.5
+                    const tooltip =
+                      item.probability == null
+                        ? '等待后台模型打分'
+                        : `校准偏好度 ${(item.probability * 100).toFixed(1)}% · 判定阈值 ${(threshold * 100).toFixed(1)}%`
+                    return (
+                      <div
+                        title={tooltip}
+                        className={`absolute top-2 right-2 sm:top-3 sm:right-3 inline-flex items-center gap-1 rounded-full backdrop-blur-xl px-2 sm:px-3 py-0.5 text-[0.65rem] sm:text-[0.72rem] font-extrabold text-white ${
+                          positive
+                            ? 'bg-[#5B4EFF]/90 border border-white/45 shadow-[0_4px_14px_rgba(91,78,255,0.45)]'
+                            : 'bg-black/65 border border-white/20 shadow-lg'
+                        }`}
+                      >
+                        {positive ? <span className="h-1.5 w-1.5 rounded-full bg-white" /> : null}
+                        {scoreText(item)}
+                      </div>
+                    )
+                  })()}
                 </div>
 
                 <div className="space-y-1.5 sm:space-y-2 p-2.5 sm:p-4">

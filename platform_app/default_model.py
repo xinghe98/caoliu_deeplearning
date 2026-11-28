@@ -7,6 +7,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .candidates import _first_float, _normalize_noise_filter, _sanitize_json_value
 from .config import get_settings
 from .models import ModelVersion, utcnow
 
@@ -21,19 +22,37 @@ def _checkpoint_meta(path: Path) -> tuple[float, float, dict, str]:
 
         checkpoint = torch.load(path, map_location='cpu', weights_only=False)
         if isinstance(checkpoint, dict):
-            threshold = float(checkpoint.get('decision_threshold', threshold))
-            temperature = float(checkpoint.get('temperature', temperature))
+            threshold = _first_float(checkpoint.get('decision_threshold'), default=threshold)
+            temperature = _first_float(checkpoint.get('temperature'), default=temperature)
             data_hash = str(checkpoint.get('data_manifest_hash', '') or '')
             report = checkpoint.get('metrics')
             if isinstance(report, dict):
-                metrics = {**report, 'source': 'default-env'}
+                sanitized_report = _sanitize_json_value(report)
+                if isinstance(sanitized_report, dict):
+                    metrics = {**sanitized_report, 'source': 'default-env'}
             elif 'val_acc' in checkpoint:
                 metrics = {
                     'source': 'default-env',
-                    'val_acc': float(checkpoint.get('val_acc') or 0),
+                    'val_acc': _first_float(checkpoint.get('val_acc'), default=0.0),
                 }
-            if 'calibration_bias' in checkpoint and 'calibration_bias' not in metrics:
-                metrics['calibration_bias'] = float(checkpoint['calibration_bias'])
+            if 'calibration_bias' in checkpoint and checkpoint['calibration_bias'] is not None and 'calibration_bias' not in metrics:
+                metrics['calibration_bias'] = _first_float(checkpoint.get('calibration_bias'), default=0.0)
+
+            raw_format_version = checkpoint.get('format_version')
+            if raw_format_version is None and 'model_config' in checkpoint:
+                raw_format_version = 1
+            if raw_format_version is not None:
+                sanitized_fmt = _sanitize_json_value(raw_format_version)
+                if sanitized_fmt is not None:
+                    metrics['format_version'] = int(sanitized_fmt)
+
+            noise_summary = checkpoint.get('noise_filter_summary')
+            if isinstance(noise_summary, dict):
+                metrics['noise_filter'] = _normalize_noise_filter(noise_summary)
+
+            sanitized_metrics = _sanitize_json_value(metrics)
+            if isinstance(sanitized_metrics, dict):
+                metrics = sanitized_metrics
     except Exception:
         pass
     return threshold, temperature, metrics, data_hash

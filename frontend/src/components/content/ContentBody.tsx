@@ -27,6 +27,9 @@ export function ContentBody({
   onOpenMagnet,
 }: ContentBodyProps) {
   const watched = Boolean(item.is_watched)
+  const threshold = item.decision_threshold ?? 0.5
+  const positivePrediction =
+    item.prediction != null ? item.prediction === 1 : item.probability != null && item.probability >= threshold
 
   return (
     <>
@@ -41,6 +44,19 @@ export function ContentBody({
               <Cpu size={13} className="text-[#5B4EFF]" />
               模型 {item.model_version || '尚未指定'}
             </span>
+
+            {item.probability != null ? (
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full backdrop-blur-md px-2.5 sm:px-3.5 py-1 sm:py-1.5 border shadow-xs ${
+                  positivePrediction
+                    ? 'bg-[#5B4EFF]/15 text-[#5B4EFF] border-[#5B4EFF]/35 font-bold'
+                    : 'bg-white/80 text-slate-600 border-white/90 font-semibold'
+                }`}
+              >
+                <span className={`status-dot ${positivePrediction ? 'bg-[#5B4EFF]' : 'bg-amber-500'}`} />
+                校准偏好 {(item.probability * 100).toFixed(1)}% · 阈值 {(threshold * 100).toFixed(1)}%
+              </span>
+            ) : null}
 
             {item.labeled_at && (item.current_label === 0 || item.current_label === 1) ? (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/10 backdrop-blur-md px-2.5 sm:px-3.5 py-1 sm:py-1.5 text-rose-700 font-semibold border border-rose-200">

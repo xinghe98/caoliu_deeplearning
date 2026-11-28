@@ -96,6 +96,7 @@ def content_read(
         media=[media for media in sorted(content.media, key=lambda item: item.ordinal)],
         probability=latest_prediction.probability if latest_prediction else None,
         decision_threshold=latest_prediction.decision_threshold if latest_prediction else None,
+        prediction=latest_prediction.prediction if latest_prediction else None,
         model_version=latest_prediction.model_version if latest_prediction else None,
         dataset_role=content.dataset_role,
     )
@@ -119,27 +120,62 @@ def queue_prediction_job(
     return job
 
 
-def queue_missing_predictions_for_model(session: Session, model_version: str) -> int:
+def requeue_predictions_for_model(
+    session: Session,
+    model_version: str,
+    *,
+    only_missing: bool = True,
+    limit: int | None = None,
+) -> dict[str, int | str]:
     scored_ids = set(session.scalars(
         select(Prediction.content_id).where(Prediction.model_version == model_version)
-    ).all())
+    ).all()) if only_missing else set()
     pending_ids = {
         (job.payload or {}).get('content_id')
         for job in session.scalars(
             select(Job).where(Job.job_type == 'predict', Job.status.in_(('pending', 'running')))
         ).all()
-        if (job.payload or {}).get('model_version') == model_version
+        if (job.payload or {}).get('content_id')
+        and (job.payload or {}).get('model_version') in (None, model_version)
     }
-    contents = session.scalars(
-        content_query().where(ContentItem.status == 'ready')
-    ).all()
+    contents = list(session.scalars(
+        select(ContentItem)
+        .options(selectinload(ContentItem.media))
+        .where(ContentItem.status == 'ready')
+        .order_by(ContentItem.created_at.desc())
+    ).all())
     queued = 0
+    skipped = 0
     for content in contents:
-        if content.id in scored_ids or content.id in pending_ids or not content.media:
+        if only_missing and content.id in scored_ids:
+            skipped += 1
+            continue
+        if content.id in pending_ids or not content.media:
+            skipped += 1
             continue
         queue_prediction_job(session, content, model_version=model_version)
+        pending_ids.add(content.id)
         queued += 1
-    return queued
+        if limit is not None and queued >= limit:
+            break
+    session.flush()
+    pending_count = int(session.scalar(
+        select(func.count()).select_from(Job).where(
+            Job.job_type == 'predict',
+            Job.status == 'pending',
+        )
+    ) or 0)
+    return {
+        'queued': queued,
+        'skipped': skipped,
+        'pending_jobs': pending_count,
+        'model_version': model_version,
+    }
+
+
+def queue_missing_predictions_for_model(session: Session, model_version: str) -> int:
+    stats = requeue_predictions_for_model(session, model_version, only_missing=True)
+    return int(stats['queued'])
 
 
 def maybe_queue_training_snapshot(session: Session) -> Job | None:
