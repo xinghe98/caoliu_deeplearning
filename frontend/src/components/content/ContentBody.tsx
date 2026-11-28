@@ -5,6 +5,7 @@ import { MagnetActions } from './MagnetActions'
 
 type ContentBodyProps = {
   item: ContentRead
+  activeLabel?: number | null
   busy: boolean
   error: string
   onLike: () => void
@@ -13,10 +14,12 @@ type ContentBodyProps = {
   onWatched: () => void
   onCopyMagnet: () => void
   onOpenMagnet: () => void
+  onOpenSource?: () => void
 }
 
 export function ContentBody({
   item,
+  activeLabel,
   busy,
   error,
   onLike,
@@ -25,15 +28,17 @@ export function ContentBody({
   onWatched,
   onCopyMagnet,
   onOpenMagnet,
+  onOpenSource,
 }: ContentBodyProps) {
   const watched = Boolean(item.is_watched)
+  const currentLabel = activeLabel !== undefined ? activeLabel : item.current_label
   const threshold = item.decision_threshold ?? 0.5
   const positivePrediction =
     item.prediction != null ? item.prediction === 1 : item.probability != null && item.probability >= threshold
 
   return (
     <>
-      <div className="grid gap-6 sm:gap-8 p-4 sm:p-6 md:grid-cols-[minmax(0,1fr)_auto] md:p-8 pb-20 md:pb-8">
+      <div className="grid gap-6 sm:gap-8 p-4 sm:p-6 md:grid-cols-[minmax(0,1fr)_auto] md:p-8 pb-24 md:pb-8">
         <div>
           <h2 className="page-heading max-w-3xl text-lg sm:text-2xl md:text-3xl font-extrabold leading-snug break-words text-slate-900 tracking-tight">
             {item.title_clean || '无标题'}
@@ -54,14 +59,20 @@ export function ContentBody({
                 }`}
               >
                 <span className={`status-dot ${positivePrediction ? 'bg-[#5B4EFF]' : 'bg-amber-500'}`} />
-                校准偏好 {(item.probability * 100).toFixed(1)}% · 阈值 {(threshold * 100).toFixed(1)}%
+                模型预测 {(item.probability * 100).toFixed(1)}% · 阈值 {(threshold * 100).toFixed(1)}%
               </span>
             ) : null}
 
-            {item.labeled_at && (item.current_label === 0 || item.current_label === 1) ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/10 backdrop-blur-md px-2.5 sm:px-3.5 py-1 sm:py-1.5 text-rose-700 font-semibold border border-rose-200">
-                <Tag size={13} className="text-rose-500" />
-                标注于{' '}
+            {item.labeled_at && (currentLabel === 0 || currentLabel === 1) ? (
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full backdrop-blur-md px-2.5 sm:px-3.5 py-1 sm:py-1.5 font-semibold border ${
+                  currentLabel === 1
+                    ? 'bg-rose-500/10 text-rose-700 border-rose-200'
+                    : 'bg-slate-800/10 text-slate-800 border-slate-300'
+                }`}
+              >
+                <Tag size={13} className={currentLabel === 1 ? 'text-rose-500' : 'text-slate-700'} />
+                {currentLabel === 1 ? '人工喜欢' : '人工不喜欢'} · 标注于{' '}
                 {(() => {
                   const time = new Date(item.labeled_at)
                   if (Number.isNaN(time.getTime())) return '未知'
@@ -88,7 +99,7 @@ export function ContentBody({
             </span>
           </div>
 
-          <MagnetActions item={item} onCopy={onCopyMagnet} onOpen={onOpenMagnet} />
+          <MagnetActions item={item} onCopy={onCopyMagnet} onOpen={onOpenMagnet} onOpenSource={onOpenSource} />
 
           {error ? <p role="alert" className="mt-4 rounded-2xl bg-rose-500/10 border border-rose-200 p-3.5 text-xs font-bold text-rose-600">{error}</p> : null}
         </div>
@@ -97,6 +108,7 @@ export function ContentBody({
           <div className="flex flex-col gap-3">
             <ActionButton
               tone="like"
+              active={currentLabel === 1}
               disabled={busy}
               onClick={onLike}
               icon={<Heart size={18} />}
@@ -104,6 +116,7 @@ export function ContentBody({
             />
             <ActionButton
               tone="dislike"
+              active={currentLabel === 0}
               disabled={busy}
               onClick={onDislike}
               icon={<ThumbsDown size={18} />}
@@ -118,6 +131,7 @@ export function ContentBody({
             />
             <ActionButton
               tone={watched ? 'watched' : 'unwatched'}
+              active={watched}
               disabled={busy}
               onClick={onWatched}
               icon={watched ? <CheckCheck size={18} /> : <CircleDashed size={18} />}
@@ -144,6 +158,7 @@ export function ContentBody({
 
       <MobileLabelBar
         busy={busy}
+        currentLabel={currentLabel}
         watched={watched}
         onLike={onLike}
         onDislike={onDislike}
@@ -156,6 +171,7 @@ export function ContentBody({
 
 function MobileLabelBar({
   busy,
+  currentLabel,
   watched,
   onLike,
   onDislike,
@@ -163,6 +179,7 @@ function MobileLabelBar({
   onWatched,
 }: {
   busy: boolean
+  currentLabel: number | null
   watched: boolean
   onLike: () => void
   onDislike: () => void
@@ -172,11 +189,12 @@ function MobileLabelBar({
   return (
     <div className="fixed inset-x-0 bottom-0 z-40 border-t border-white/80 bg-white/85 backdrop-blur-2xl p-2.5 sm:p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-2xl md:hidden">
       <div className="mx-auto grid max-w-lg grid-cols-4 gap-1.5 sm:gap-2">
-        <ActionButton tone="like" disabled={busy} onClick={onLike} icon={<Heart size={15} />} label="喜欢" />
-        <ActionButton tone="dislike" disabled={busy} onClick={onDislike} icon={<ThumbsDown size={15} />} label="不喜欢" />
+        <ActionButton tone="like" active={currentLabel === 1} disabled={busy} onClick={onLike} icon={<Heart size={15} />} label="喜欢" />
+        <ActionButton tone="dislike" active={currentLabel === 0} disabled={busy} onClick={onDislike} icon={<ThumbsDown size={15} />} label="不喜欢" />
         <ActionButton tone="skip" disabled={busy} onClick={onSkip} icon={<SkipForward size={15} />} label="跳过" />
         <ActionButton
           tone={watched ? 'watched' : 'unwatched'}
+          active={watched}
           disabled={busy}
           onClick={onWatched}
           icon={watched ? <CheckCheck size={15} /> : <CircleDashed size={15} />}

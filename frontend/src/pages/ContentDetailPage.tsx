@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Tag, Cpu } from 'lucide-react'
+import { ArrowLeft, Tag, Cpu, RefreshCw } from 'lucide-react'
 import { contentApi } from '../api/endpoints'
 import { HttpError } from '../api/client'
 import type { ContentRead } from '../api/types'
@@ -28,8 +28,19 @@ function labelText(item: ContentRead) {
 
 export function ContentDetailPage() {
   const { contentId = '' } = useParams()
+  const navigate = useNavigate()
+  const location = useLocation()
   const queryClient = useQueryClient()
   const [imageIndex, setImageIndex] = useState(0)
+
+  const handleBack = useCallback(() => {
+    const historyIdx = (window.history.state as { idx?: number } | null)?.idx ?? 0
+    if (historyIdx > 0 || location.state) {
+      navigate(-1)
+    } else {
+      navigate('/library')
+    }
+  }, [location.state, navigate])
 
   const detailQuery = useQuery({
     queryKey: ['content', contentId],
@@ -77,7 +88,7 @@ export function ContentDetailPage() {
     invalidateAll()
   }, [invalidateAll, queryClient])
 
-  const { busy, error, like, dislike, skip, toggleWatched, copyMagnet, openMagnet } = useContentLabeling({
+  const { busy, error, like, dislike, skip, toggleWatched, copyMagnet, openMagnet, openSource } = useContentLabeling({
     current,
     setImageIndex,
     onLabeled: consumeLabeledItem,
@@ -88,7 +99,7 @@ export function ContentDetailPage() {
 
   if (detailQuery.isLoading) {
     return (
-      <div className="animate-pulse space-y-6 max-w-6xl mx-auto">
+      <div className="animate-pulse space-y-6 max-w-6xl mx-auto" aria-label="正在加载内容详情">
         <div className="h-10 w-36 rounded-full bg-white/70" />
         <div className="h-[60vh] rounded-[2.25rem] bg-white/60" />
       </div>
@@ -98,11 +109,22 @@ export function ContentDetailPage() {
   if (detailQuery.isError || !current) {
     return (
       <div className="space-y-4 max-w-xl mx-auto pt-8">
-        <Link to="/library" className="quiet-button inline-flex items-center gap-2 rounded-full px-5 py-2 text-xs font-bold">
+        <button
+          type="button"
+          onClick={handleBack}
+          className="quiet-button inline-flex items-center gap-2 rounded-full px-5 py-2 text-xs font-bold"
+        >
           <ArrowLeft size={16} /> 返回内容库
-        </Link>
-        <div role="alert" className="rounded-3xl border border-rose-200 bg-rose-500/10 p-6 text-rose-700 font-bold shadow-2xl backdrop-blur-2xl">
-          {detailQuery.error instanceof HttpError ? detailQuery.error.detail : '资源已被移走或不存在'}
+        </button>
+        <div role="alert" className="rounded-3xl border border-rose-200 bg-rose-500/10 p-6 text-rose-700 font-bold shadow-2xl backdrop-blur-2xl space-y-4">
+          <p>{detailQuery.error instanceof HttpError ? detailQuery.error.detail : '资源已被移走或不存在'}</p>
+          <button
+            type="button"
+            onClick={() => void detailQuery.refetch()}
+            className="quiet-button inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-bold"
+          >
+            <RefreshCw size={14} /> 重新加载
+          </button>
         </div>
       </div>
     )
@@ -111,12 +133,24 @@ export function ContentDetailPage() {
   return (
     <div className="mx-auto max-w-6xl pb-32 md:pb-12">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-white/60 pb-5">
-        <Link to="/library" className="quiet-button inline-flex items-center gap-2 rounded-full px-5 py-2 text-xs font-bold">
+        <button
+          type="button"
+          onClick={handleBack}
+          className="quiet-button inline-flex items-center gap-2 rounded-full px-5 py-2 text-xs font-bold"
+        >
           <ArrowLeft size={16} /> 返回内容库
-        </Link>
+        </button>
         <div className="flex flex-wrap items-center gap-2.5 text-xs font-bold">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/90 bg-white/80 backdrop-blur-2xl px-4 py-1.5 text-slate-800 shadow-xs">
-            <Tag size={13} className="text-[#5B4EFF]" /> 人工：{labelText(current)}
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full border backdrop-blur-2xl px-4 py-1.5 shadow-xs ${
+              current.current_label === 1
+                ? 'border-rose-200 bg-rose-500/12 text-rose-700'
+                : current.current_label === 0
+                  ? 'border-slate-300 bg-slate-800/10 text-slate-800'
+                  : 'border-white/90 bg-white/80 text-slate-800'
+            }`}
+          >
+            <Tag size={13} className={current.current_label === 1 ? 'text-rose-500' : 'text-[#5B4EFF]'} /> 人工：{labelText(current)}
           </span>
           {(() => {
             const threshold = current.decision_threshold ?? 0.5
@@ -143,6 +177,7 @@ export function ContentDetailPage() {
 
       <ContentArticle
         item={current}
+        activeLabel={current.current_label}
         imageIndex={imageIndex}
         onImageIndexChange={setImageIndex}
         busy={busy}
@@ -153,6 +188,7 @@ export function ContentDetailPage() {
         onWatched={toggleWatched}
         onCopyMagnet={() => void copyMagnet(current)}
         onOpenMagnet={() => void openMagnet(current)}
+        onOpenSource={() => void openSource(current)}
       />
     </div>
   )

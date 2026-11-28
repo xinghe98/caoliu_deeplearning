@@ -1,12 +1,26 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { ArrowUp, Search, X, Layers, Image as ImageIcon } from 'lucide-react'
+import { ArrowUp, Search, X, Layers, Image as ImageIcon, RotateCcw, RefreshCw } from 'lucide-react'
 import { contentApi, jobsApi } from '../api/endpoints'
 import { AuthImage } from '../components/AuthImage'
 import type { ContentRead } from '../api/types'
 
 const PAGE_SIZE = 24
+
+const LIBRARY_TABS = [
+  ['all', '全部'],
+  ['1', '喜欢'],
+  ['0', '不喜欢'],
+  ['watched', '已看过'],
+  ['unlabeled', '未标注'],
+] as const
+
+type LibraryTab = (typeof LIBRARY_TABS)[number][0]
+
+function isLibraryTab(value: string | null): value is LibraryTab {
+  return LIBRARY_TABS.some(([tab]) => tab === value)
+}
 
 function labelText(item: ContentRead) {
   if (item.current_label === 1) return item.is_watched ? '喜欢 · 已看' : '喜欢'
@@ -52,11 +66,79 @@ function useDebouncedValue<T>(value: T, delayMs: number): T {
 }
 
 export function LibraryPage() {
-  const [label, setLabel] = useState<'all' | '1' | '0' | 'unlabeled' | 'watched'>('1')
-  const [searchInput, setSearchInput] = useState('')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const rawTab = searchParams.get('tab')
+  const label: LibraryTab = isLibraryTab(rawTab) ? rawTab : '1'
+  const urlQuery = searchParams.get('q') ?? ''
+
+  const [searchInput, setSearchInput] = useState(() => urlQuery)
+  const lastSyncedQueryRef = useRef(urlQuery)
   const debouncedSearch = useDebouncedValue(searchInput.trim(), 300)
   const [showTop, setShowTop] = useState(false)
   const sentinelRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (urlQuery !== lastSyncedQueryRef.current) {
+      lastSyncedQueryRef.current = urlQuery
+      setSearchInput(urlQuery)
+    }
+  }, [urlQuery])
+
+  useEffect(() => {
+    if (debouncedSearch === lastSyncedQueryRef.current) return
+    lastSyncedQueryRef.current = debouncedSearch
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        if (debouncedSearch) next.set('q', debouncedSearch)
+        else next.delete('q')
+        return next
+      },
+      { replace: true },
+    )
+  }, [debouncedSearch, setSearchParams])
+
+  const handleTabChange = useCallback(
+    (nextTab: LibraryTab) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev)
+          if (nextTab === '1') next.delete('tab')
+          else next.set('tab', nextTab)
+          return next
+        },
+        { replace: true },
+      )
+    },
+    [setSearchParams],
+  )
+
+  const clearSearch = useCallback(() => {
+    lastSyncedQueryRef.current = ''
+    setSearchInput('')
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        next.delete('q')
+        return next
+      },
+      { replace: true },
+    )
+  }, [setSearchParams])
+
+  const resetFiltersAndSearch = useCallback(() => {
+    lastSyncedQueryRef.current = ''
+    setSearchInput('')
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        next.set('tab', 'all')
+        next.delete('q')
+        return next
+      },
+      { replace: true },
+    )
+  }, [setSearchParams])
 
   const query = useInfiniteQuery({
     queryKey: ['contents', label, debouncedSearch],
@@ -98,7 +180,7 @@ export function LibraryPage() {
     const observer = new IntersectionObserver(
       (entries) => {
         if (!entries.some((entry) => entry.isIntersecting)) return
-        if (query.hasNextPage && !query.isFetchingNextPage) {
+        if (query.hasNextPage && !query.isFetchingNextPage && !query.isFetchNextPageError) {
           void query.fetchNextPage()
         }
       },
@@ -106,7 +188,7 @@ export function LibraryPage() {
     )
     observer.observe(node)
     return () => observer.disconnect()
-  }, [query.hasNextPage, query.isFetchingNextPage, query.fetchNextPage, label, debouncedSearch, items.length])
+  }, [query.hasNextPage, query.isFetchingNextPage, query.isFetchNextPageError, query.fetchNextPage, label, debouncedSearch, items.length])
 
   return (
     <div className="space-y-5 sm:space-y-7 pb-16">
@@ -120,22 +202,21 @@ export function LibraryPage() {
           <p className="mt-1 text-xs sm:text-sm text-slate-600 font-medium">全量归档资源检索 · 人工标签与预测分筛选</p>
         </div>
 
-        <div className="flex gap-1.5 rounded-full border border-white/90 bg-white/70 backdrop-blur-2xl p-1.5 shadow-sm overflow-x-auto no-scrollbar scrollbar-none max-w-full">
-          {[
-            ['all', '全部'],
-            ['1', '喜欢'],
-            ['0', '不喜欢'],
-            ['watched', '已看过'],
-            ['unlabeled', '未标注'],
-          ].map(([value, text]) => (
+        <div
+          role="group"
+          aria-label="内容库标签筛选"
+          className="flex gap-1.5 rounded-full border border-white/90 bg-white/70 backdrop-blur-2xl p-1.5 shadow-sm overflow-x-auto no-scrollbar scrollbar-none max-w-full"
+        >
+          {LIBRARY_TABS.map(([value, text]) => (
             <button
               key={value}
               type="button"
-              onClick={() => setLabel(value as typeof label)}
+              aria-pressed={label === value}
+              onClick={() => handleTabChange(value)}
               className={[
-                'shrink-0 min-h-8 sm:min-h-9 rounded-full px-3 sm:px-4 py-1 sm:py-1.5 text-[0.7rem] sm:text-xs font-bold transition-all duration-200 cursor-pointer',
-                label === value 
-                  ? 'bg-[#5B4EFF] text-white shadow-[0_4px_14px_rgba(91,78,255,0.38)]' 
+                'shrink-0 min-h-9 sm:min-h-10 rounded-full px-3 sm:px-4 py-1.5 text-[0.72rem] sm:text-xs font-bold transition-all duration-200 cursor-pointer',
+                label === value
+                  ? 'bg-[#5B4EFF] text-white shadow-[0_4px_14px_rgba(91,78,255,0.38)]'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-white/80',
               ].join(' ')}
             >
@@ -153,15 +234,16 @@ export function LibraryPage() {
           value={searchInput}
           onChange={(event) => setSearchInput(event.target.value)}
           placeholder="搜索标题资源 (输入关键词)..."
-          className="min-h-11 sm:min-h-13 w-full rounded-full border border-white/90 bg-white/80 backdrop-blur-2xl py-2.5 sm:py-3.5 pr-9 sm:pr-10 pl-10 sm:pl-12 text-xs sm:text-sm font-semibold text-slate-900 outline-none shadow-sm transition-all placeholder:text-slate-400 focus:border-[#5B4EFF] focus:bg-white focus:ring-4 focus:ring-[#5B4EFF]/15"
+          className="min-h-11 sm:min-h-13 w-full rounded-full border border-white/90 bg-white/80 backdrop-blur-2xl py-2.5 sm:py-3.5 pr-12 pl-10 sm:pl-12 text-xs sm:text-sm font-semibold text-slate-900 outline-none shadow-sm transition-all placeholder:text-slate-400 focus:border-[#5B4EFF] focus:bg-white focus:ring-4 focus:ring-[#5B4EFF]/15 [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
         />
         {searchInput && (
           <button
             type="button"
-            onClick={() => setSearchInput('')}
-            className="absolute top-1/2 right-3.5 -translate-y-1/2 text-slate-400 hover:text-slate-900 p-1 rounded-full hover:bg-white"
+            aria-label="清除搜索关键词"
+            onClick={clearSearch}
+            className="absolute top-1/2 right-2 -translate-y-1/2 grid h-9 w-9 place-items-center text-slate-400 hover:text-slate-900 rounded-full hover:bg-white transition-colors cursor-pointer"
           >
-            <X size={15} />
+            <X size={16} />
           </button>
         )}
       </div>
@@ -182,12 +264,19 @@ export function LibraryPage() {
 
       {query.isLoading ? <LibrarySkeleton /> : null}
       {query.isError ? (
-        <p role="alert" className="rounded-3xl border border-rose-200 bg-rose-500/10 p-6 text-sm font-bold text-rose-600 backdrop-blur-xl">
-          内容库无法加载，请重试。
-        </p>
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-rose-200 bg-rose-500/10 p-6 text-sm font-bold text-rose-700 backdrop-blur-xl">
+          <span>内容库无法加载，请检查服务连接后重试。</span>
+          <button
+            type="button"
+            onClick={() => void query.refetch()}
+            className="quiet-button inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold"
+          >
+            <RefreshCw size={14} /> 重新加载
+          </button>
+        </div>
       ) : null}
 
-      {!query.isLoading ? (
+      {!query.isLoading && !query.isError ? (
         <div className="grid grid-cols-2 gap-3 sm:gap-6 lg:grid-cols-4 xl:grid-cols-5">
           {items.map((item) => {
             const cover = item.media[0]
@@ -195,17 +284,16 @@ export function LibraryPage() {
               <Link
                 key={item.id}
                 to={`/library/${item.id}`}
-                target="_blank"
-                rel="noreferrer"
-                className="glass-card group block cursor-pointer overflow-hidden rounded-2xl sm:rounded-3xl"
+                state={{ fromLibrary: true }}
+                className="glass-card glass-card-interactive group block cursor-pointer overflow-hidden rounded-2xl sm:rounded-3xl"
               >
                 <div className="aspect-[4/3] overflow-hidden bg-[#0D0C1D] relative">
                   {cover ? (
-                    <AuthImage 
-                      contentId={item.id} 
-                      mediaId={cover.id} 
-                      lazy 
-                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110" 
+                    <AuthImage
+                      contentId={item.id}
+                      mediaId={cover.id}
+                      lazy
+                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
                     />
                   ) : (
                     <div className="grid h-full place-items-center text-xs text-slate-500">
@@ -242,12 +330,12 @@ export function LibraryPage() {
                   </h2>
                   <div className="flex items-center justify-between gap-1 text-[0.68rem] sm:text-[0.72rem]">
                     <span className={`font-extrabold truncate ${
-                      item.current_label === 1 
-                        ? 'text-rose-600' 
-                        : item.current_label === 0 
-                        ? 'text-slate-800' 
-                        : item.is_watched 
-                        ? 'text-[#5B4EFF]' 
+                      item.current_label === 1
+                        ? 'text-rose-600'
+                        : item.current_label === 0
+                        ? 'text-slate-800'
+                        : item.is_watched
+                        ? 'text-[#5B4EFF]'
                         : 'text-slate-400'
                     }`}>
                       {labelText(item)}
@@ -268,22 +356,39 @@ export function LibraryPage() {
         </div>
       ) : null}
 
-      <div ref={sentinelRef} className="flex h-12 items-center justify-center">
+      <div ref={sentinelRef} className="flex min-h-12 items-center justify-center">
         {query.isFetchingNextPage ? (
           <span className="inline-block h-7 w-7 animate-spin rounded-full border-3 border-[#5B4EFF]/20 border-t-[#5B4EFF]" />
+        ) : query.isFetchNextPageError ? (
+          <button
+            type="button"
+            onClick={() => void query.fetchNextPage()}
+            className="quiet-button inline-flex items-center gap-2 rounded-full px-5 py-2 text-xs font-bold text-rose-600 border-rose-200"
+          >
+            <RefreshCw size={14} /> 加载更多失败，点击重试
+          </button>
         ) : null}
       </div>
 
-      {!query.isLoading && items.length === 0 ? (
-        <div className="mx-auto max-w-md py-16 text-center text-slate-500 font-medium">
+      {!query.isLoading && !query.isError && items.length === 0 ? (
+        <div className="mx-auto max-w-md py-14 text-center text-slate-500 font-medium">
           <p className="text-sm sm:text-base font-bold text-slate-900">
-            {debouncedSearch ? '无相符的结果' : '暂无符合条件的记录'}
+            {debouncedSearch ? '无相符的检索结果' : '当前筛选下暂无记录'}
           </p>
-          <p className="mt-1.5 text-xs">
+          <p className="mt-1.5 text-xs leading-relaxed">
             {debouncedSearch
-              ? '尝试减少检索关键词，或清除筛选框。'
-              : '建议切换上方标签视图查看全部或标注记录。'}
+              ? '尝试减少检索关键词，或一键重置筛选与搜索条件。'
+              : '可切换上方标签视图查看全部资源，或前往待筛选推荐完成标注。'}
           </p>
+          {(debouncedSearch !== '' || label !== 'all') ? (
+            <button
+              type="button"
+              onClick={resetFiltersAndSearch}
+              className="quiet-button mt-5 inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-bold"
+            >
+              <RotateCcw size={14} /> 重置筛选与搜索
+            </button>
+          ) : null}
         </div>
       ) : null}
 
@@ -291,11 +396,10 @@ export function LibraryPage() {
         <button
           type="button"
           aria-label="回到顶部"
-          className="fixed right-4 bottom-20 md:bottom-8 z-40 grid h-10 w-10 sm:h-12 sm:w-12 cursor-pointer place-items-center rounded-full border border-white/90 bg-white/80 text-slate-900 shadow-2xl backdrop-blur-2xl transition-all duration-200 hover:scale-110 hover:border-[#5B4EFF] hover:text-[#5B4EFF]"
+          className="fixed right-4 bottom-20 md:bottom-8 z-40 grid h-11 w-11 sm:h-12 sm:w-12 cursor-pointer place-items-center rounded-full border border-white/90 bg-white/80 text-slate-900 shadow-2xl backdrop-blur-2xl transition-all duration-200 hover:scale-110 hover:border-[#5B4EFF] hover:text-[#5B4EFF]"
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
         >
-          <ArrowUp size={18} className="sm:hidden" />
-          <ArrowUp size={20} className="hidden sm:block" />
+          <ArrowUp size={19} />
         </button>
       ) : null}
     </div>

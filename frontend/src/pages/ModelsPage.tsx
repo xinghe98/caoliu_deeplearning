@@ -13,6 +13,7 @@ import {
   X,
   AlertTriangle,
   FlaskConical,
+  RefreshCw,
 } from 'lucide-react'
 import { modelsApi, trainingApi } from '../api/endpoints'
 import { HttpError } from '../api/client'
@@ -23,6 +24,13 @@ type PreviewItem = {
   id: string
   file: File
   url: string
+}
+
+type ConfirmAction = 'force' | 'reject' | 'rollback'
+
+type PendingConfirm = {
+  modelId: string
+  action: ConfirmAction
 }
 
 const ARTIFACT_META: Record<string, { label: string; inline?: boolean }> = {
@@ -39,12 +47,37 @@ const ARTIFACT_META: Record<string, { label: string; inline?: boolean }> = {
   'model_manifest.json': { label: '模型清单 JSON', inline: true },
 }
 
+const MODEL_STATUS_META: Record<string, { label: string; pillClass: string }> = {
+  active: {
+    label: '线上活跃',
+    pillClass: 'bg-[#5B4EFF] text-white font-extrabold shadow-[0_4px_12px_rgba(91,78,255,0.35)]',
+  },
+  candidate: {
+    label: '候选待发',
+    pillClass: 'bg-amber-500/15 text-amber-800 font-extrabold border border-amber-300/80',
+  },
+  archived: {
+    label: '历史归档',
+    pillClass: 'bg-slate-200/80 text-slate-700 font-bold border border-slate-300/60',
+  },
+  rejected: {
+    label: '已拒绝',
+    pillClass: 'bg-rose-500/12 text-rose-700 font-bold border border-rose-200',
+  },
+}
+
+function formatModelStatus(status: string): string {
+  return MODEL_STATUS_META[status]?.label ?? status
+}
+
 export function ModelsPage() {
   const queryClient = useQueryClient()
   const { push } = useToast()
   const [comparisonId, setComparisonId] = useState<string | null>(null)
   const [sandboxVersion, setSandboxVersion] = useState<string>('')
+  const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null)
   const sandboxRef = useRef<HTMLElement | null>(null)
+  const comparisonRef = useRef<HTMLElement | null>(null)
 
   const models = useQuery({ queryKey: ['models'], queryFn: modelsApi.list })
   const comparison = useQuery({
@@ -61,6 +94,7 @@ export function ModelsPage() {
   const activate = useMutation({
     mutationFn: ({ id, force }: { id: string; force?: boolean }) => modelsApi.activate(id, force),
     onSuccess: (model) => {
+      setPendingConfirm(null)
       push({ message: `已发布 ${model.version}` })
       invalidate()
     },
@@ -70,6 +104,7 @@ export function ModelsPage() {
   const reject = useMutation({
     mutationFn: (id: string) => modelsApi.reject(id),
     onSuccess: () => {
+      setPendingConfirm(null)
       push({ message: '已拒绝候选版本' })
       invalidate()
     },
@@ -79,6 +114,7 @@ export function ModelsPage() {
   const rollback = useMutation({
     mutationFn: (id: string) => modelsApi.rollback(id),
     onSuccess: (model) => {
+      setPendingConfirm(null)
       push({ message: `已回滚到 ${model.version}` })
       invalidate()
     },
@@ -90,6 +126,18 @@ export function ModelsPage() {
   const selectForSandbox = (version: string) => {
     setSandboxVersion(version)
     sandboxRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  const handleCompare = (modelId: string) => {
+    setPendingConfirm(null)
+    setComparisonId(modelId)
+    if (comparisonRef.current) {
+      comparisonRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    } else {
+      window.requestAnimationFrame(() => {
+        comparisonRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+      })
+    }
   }
 
   return (
@@ -112,20 +160,89 @@ export function ModelsPage() {
         onSelectVersion={setSandboxVersion}
       />
 
+      {models.isError ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-rose-200 bg-rose-500/10 p-5 text-xs font-bold text-rose-700"
+        >
+          <div className="flex items-center gap-2.5">
+            <AlertTriangle size={18} className="shrink-0 text-rose-600" />
+            <span>
+              {models.error instanceof HttpError
+                ? `加载模型版本库失败：${models.error.detail}`
+                : '加载模型版本库失败，请检查网络连接后重试。'}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void models.refetch()}
+            className="quiet-button min-h-11 inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold"
+          >
+            <RefreshCw size={14} className={models.isFetching ? 'animate-spin' : ''} />
+            重试加载
+          </button>
+        </div>
+      ) : null}
+
       <div className="space-y-4">
+        {models.isLoading ? (
+          <>
+            {[0, 1].map((idx) => (
+              <div
+                key={idx}
+                aria-busy="true"
+                aria-label="正在加载模型版本卡片"
+                className="glass-card p-6 space-y-4 animate-pulse"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div className="space-y-3 flex-1 min-w-0">
+                    <div className="flex items-center gap-2.5">
+                      <div className="h-6 w-40 rounded-full bg-slate-200/90" />
+                      <div className="h-5 w-20 rounded-full bg-slate-200/80" />
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <div className="h-6 w-28 rounded-full bg-slate-200/70" />
+                      <div className="h-6 w-28 rounded-full bg-slate-200/70" />
+                      <div className="h-6 w-28 rounded-full bg-slate-200/70" />
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <div className="h-6 w-24 rounded-full bg-slate-200/80" />
+                      <div className="h-6 w-24 rounded-full bg-slate-200/70" />
+                      <div className="h-6 w-24 rounded-full bg-slate-200/70" />
+                      <div className="h-6 w-24 rounded-full bg-slate-200/70" />
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <div className="h-10 w-28 rounded-full bg-slate-200/80" />
+                    <div className="h-10 w-24 rounded-full bg-slate-200/80" />
+                  </div>
+                </div>
+              </div>
+            ))}
+          </>
+        ) : null}
+
         {list.map((model) => (
           <ModelCard
             key={model.id}
             model={model}
-            onCompare={() => setComparisonId(model.id)}
+            isComparing={comparisonId === model.id}
+            pendingAction={pendingConfirm?.modelId === model.id ? pendingConfirm.action : null}
+            onRequestConfirm={(action) =>
+              setPendingConfirm(action ? { modelId: model.id, action } : null)
+            }
+            onCompare={() => handleCompare(model.id)}
             onTestInSandbox={() => selectForSandbox(model.version)}
-            onActivate={(force) => activate.mutate({ id: model.id, force })}
+            onActivate={(force) => {
+              if (!force) setPendingConfirm(null)
+              activate.mutate({ id: model.id, force })
+            }}
             onReject={() => reject.mutate(model.id)}
             onRollback={() => rollback.mutate(model.id)}
             busy={activate.isPending || reject.isPending || rollback.isPending}
           />
         ))}
-        {!models.isLoading && list.length === 0 ? (
+        {!models.isLoading && !models.isError && list.length === 0 ? (
           <div className="glass-card py-16 text-center text-slate-500 font-medium">
             <p className="text-base font-bold text-slate-900">暂无模型版本记录</p>
             <p className="mt-2 text-xs">请在训练管理页面导出快照训练或上传候选产物包。</p>
@@ -133,55 +250,122 @@ export function ModelsPage() {
         ) : null}
       </div>
 
-      {comparison.data ? (
-        <section className="glass-card p-6 md:p-8 space-y-5">
+      {comparisonId ? (
+        <section ref={comparisonRef} className="glass-card p-6 md:p-8 space-y-5">
           <div className="flex items-center justify-between gap-2.5 border-b border-slate-200/80 pb-4">
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
               <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#5B4EFF]/15 text-[#5B4EFF]">
                 <GitCompare size={18} />
               </div>
               <h2 className="text-lg font-extrabold text-slate-900">候选模型评估对比</h2>
+              {comparison.isFetching ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EEECFF] px-3 py-0.5 text-xs font-bold text-[#5B4EFF]">
+                  <RefreshCw size={12} className="animate-spin" />
+                  正在同步指标
+                </span>
+              ) : null}
             </div>
             <button
               type="button"
               onClick={() => setComparisonId(null)}
-              className="rounded-full p-1.5 text-slate-400 hover:bg-white hover:text-slate-800 transition-colors cursor-pointer"
+              className="grid min-h-11 min-w-11 place-items-center rounded-full text-slate-500 hover:bg-white hover:text-slate-900 transition-colors cursor-pointer"
               aria-label="关闭对比面板"
             >
-              <X size={16} />
+              <X size={18} />
             </button>
           </div>
-          <div className="grid divide-y divide-slate-200/80 overflow-hidden rounded-3xl border border-white/90 bg-white/60 md:grid-cols-2 md:divide-x md:divide-y-0 shadow-xs">
-            <MetricBlock title={`候选 ${comparison.data.candidate.version}`} model={comparison.data.candidate} isCandidate />
-            <MetricBlock
-              title={comparison.data.active ? `当前线上 ${comparison.data.active.version}` : '当前线上：无活跃模型'}
-              model={comparison.data.active}
-            />
-          </div>
-          {comparison.data.warnings.length ? (
-            <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs font-bold text-amber-800 space-y-1 backdrop-blur-md">
-              <div className="flex items-center gap-2 text-sm mb-1.5">
-                <ShieldAlert size={16} /> 评估警告提示
+
+          {comparison.isError ? (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-500/10 p-4 text-xs font-bold text-rose-700"
+            >
+              <div className="flex items-center gap-2">
+                <AlertTriangle size={16} className="shrink-0" />
+                <span>
+                  {comparison.error instanceof HttpError
+                    ? comparison.error.detail
+                    : '获取候选模型对比数据失败，请稍后重试。'}
+                </span>
               </div>
-              {comparison.data.warnings.map((item) => (
-                <li key={item} className="ml-4 font-semibold">
-                  {item}
-                </li>
+              <button
+                type="button"
+                onClick={() => void comparison.refetch()}
+                className="quiet-button min-h-11 inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold"
+              >
+                <RefreshCw size={14} /> 重试对比
+              </button>
+            </div>
+          ) : comparison.isLoading || !comparison.data ? (
+            <div
+              aria-busy="true"
+              aria-label="正在加载候选评估对比"
+              className="grid divide-y divide-slate-200/80 overflow-hidden rounded-3xl border border-white/90 bg-white/60 md:grid-cols-2 md:divide-x md:divide-y-0 animate-pulse"
+            >
+              {[0, 1].map((col) => (
+                <div key={col} className="p-6 space-y-3">
+                  <div className="h-5 w-44 rounded-full bg-slate-200/90" />
+                  {[0, 1, 2, 3, 4, 5].map((row) => (
+                    <div key={row} className="flex justify-between py-1.5">
+                      <div className="h-4 w-24 rounded bg-slate-200/75" />
+                      <div className="h-4 w-20 rounded bg-slate-200/85" />
+                    </div>
+                  ))}
+                </div>
               ))}
             </div>
-          ) : null}
-          {comparison.data.hard_blocks.length ? (
-            <div className="rounded-2xl border border-rose-200 bg-rose-500/10 p-4 text-xs font-bold text-rose-700 space-y-1 backdrop-blur-md">
-              <div className="flex items-center gap-2 text-sm mb-1.5">
-                <ShieldAlert size={16} /> 拦截原因提示
+          ) : (
+            <>
+              <div
+                className={`grid divide-y divide-slate-200/80 overflow-hidden rounded-3xl border border-white/90 bg-white/60 md:grid-cols-2 md:divide-x md:divide-y-0 shadow-xs transition-opacity ${
+                  comparison.isFetching ? 'opacity-65' : ''
+                }`}
+              >
+                <MetricBlock
+                  title={`候选 ${comparison.data.candidate.version}`}
+                  model={comparison.data.candidate}
+                  baselineModel={comparison.data.active}
+                  isCandidate
+                />
+                <MetricBlock
+                  title={
+                    comparison.data.active
+                      ? `当前线上 ${comparison.data.active.version}`
+                      : '当前线上：无活跃模型'
+                  }
+                  model={comparison.data.active}
+                />
               </div>
-              {comparison.data.hard_blocks.map((item) => (
-                <li key={item} className="ml-4 font-semibold">
-                  {item}
-                </li>
-              ))}
-            </div>
-          ) : null}
+              {comparison.data.warnings.length ? (
+                <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs font-bold text-amber-800 space-y-1.5 backdrop-blur-md">
+                  <div className="flex items-center gap-2 text-sm">
+                    <ShieldAlert size={16} /> 评估警告提示
+                  </div>
+                  <ul className="list-disc pl-5 space-y-1">
+                    {comparison.data.warnings.map((item) => (
+                      <li key={item} className="font-semibold">
+                        {item}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+              {comparison.data.hard_blocks.length ? (
+                <div className="rounded-2xl border border-rose-200 bg-rose-500/10 p-4 text-xs font-bold text-rose-700 space-y-1.5 backdrop-blur-md">
+                  <div className="flex items-center gap-2 text-sm">
+                    <ShieldAlert size={16} /> 拦截原因提示
+                  </div>
+                  <ul className="list-disc pl-5 space-y-1">
+                    {comparison.data.hard_blocks.map((item) => (
+                      <li key={item} className="font-semibold">
+                        {item}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </>
+          )}
         </section>
       ) : null}
     </div>
@@ -302,15 +486,14 @@ function OnlinePredictSandbox({
             id="sandbox-model-select"
             value={selectedVersion}
             onChange={(e) => onSelectVersion(e.target.value)}
-            className="min-h-10 rounded-full border border-white/90 bg-white/85 px-4 py-1.5 text-xs font-extrabold text-slate-900 shadow-xs outline-none focus:border-[#5B4EFF]"
+            className="min-h-11 rounded-full border border-white/90 bg-white/85 px-4 py-1.5 text-xs font-extrabold text-slate-900 shadow-xs outline-none focus:border-[#5B4EFF]"
           >
             <option value="">
               默认活跃模型{activeModel ? ` (${activeModel.version})` : ''}
             </option>
             {models.map((m) => {
               const fv = readFormatVersion(m)
-              const statusLabel =
-                m.status === 'active' ? '线上活跃' : m.status === 'candidate' ? '候选待发布' : m.status
+              const statusLabel = formatModelStatus(m.status)
               return (
                 <option key={m.id} value={m.version}>
                   {m.version} · {statusLabel}
@@ -326,9 +509,16 @@ function OnlinePredictSandbox({
         <div className="lg:col-span-7 space-y-3.5">
           <input
             type="text"
+            aria-label="资源标题（选填）"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="输入资源标题（选填，将与预览图共同送入多模态特征融合）..."
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && previews.length > 0 && !predictMutation.isPending) {
+                e.preventDefault()
+                predictMutation.mutate()
+              }
+            }}
+            placeholder="输入资源标题（选填，将与预览图共同送入多模态特征融合，按 Enter 直接推理）..."
             className="min-h-11 w-full rounded-full border border-white/90 bg-white/85 px-4 text-xs sm:text-sm font-semibold text-slate-900 outline-none shadow-xs placeholder:text-slate-400 focus:border-[#5B4EFF] focus:bg-white"
           />
 
@@ -348,6 +538,9 @@ function OnlinePredictSandbox({
           />
 
           <div
+            role="button"
+            tabIndex={0}
+            aria-label="上传预览图片进行在线推理"
             onDragOver={(e) => {
               e.preventDefault()
               setDragging(true)
@@ -361,7 +554,13 @@ function OnlinePredictSandbox({
               }
             }}
             onClick={() => inputRef.current?.click()}
-            className={`cursor-pointer rounded-3xl border-2 border-dashed p-5 text-center transition-all ${
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                inputRef.current?.click()
+              }
+            }}
+            className={`cursor-pointer rounded-3xl border-2 border-dashed p-5 text-center transition-all focus-visible:outline-2 focus-visible:outline-[#5B4EFF] focus-visible:outline-offset-3 ${
               dragging
                 ? 'border-[#5B4EFF] bg-[#5B4EFF]/10'
                 : 'border-slate-300/80 bg-white/60 hover:border-[#5B4EFF]/60 hover:bg-white/80'
@@ -394,9 +593,9 @@ function OnlinePredictSandbox({
                         e.stopPropagation()
                         removePreview(item.id)
                       }}
-                      className="absolute top-1 right-1 grid h-5 w-5 place-items-center rounded-full bg-black/70 text-white hover:bg-rose-600 transition-colors cursor-pointer"
+                      className="absolute top-1 right-1 grid h-7 w-7 min-h-7 min-w-7 place-items-center rounded-full border border-white/40 bg-slate-950/85 text-white shadow-sm hover:bg-rose-600 hover:border-rose-300 transition-colors cursor-pointer"
                     >
-                      <X size={12} />
+                      <X size={14} />
                     </button>
                   </div>
                 ))}
@@ -406,7 +605,7 @@ function OnlinePredictSandbox({
                   type="button"
                   disabled={previews.length === 0 || predictMutation.isPending}
                   onClick={() => predictMutation.mutate()}
-                  className="primary-button text-xs font-bold inline-flex items-center gap-2 rounded-full px-6 py-2.5 disabled:opacity-50"
+                  className="primary-button min-h-11 text-xs font-bold inline-flex items-center gap-2 rounded-full px-6 py-2.5 disabled:opacity-50"
                 >
                   <Sparkles size={15} />
                   {predictMutation.isPending ? '模型校准推理中...' : '开始在线推理'}
@@ -415,7 +614,7 @@ function OnlinePredictSandbox({
                   type="button"
                   disabled={predictMutation.isPending}
                   onClick={clearPreviews}
-                  className="quiet-button text-xs font-bold inline-flex items-center gap-1.5 rounded-full px-4 py-2 disabled:opacity-50"
+                  className="quiet-button min-h-11 text-xs font-bold inline-flex items-center gap-1.5 rounded-full px-4 py-2 disabled:opacity-50"
                 >
                   <X size={14} /> 清空图片
                 </button>
@@ -510,6 +709,9 @@ function OnlinePredictSandbox({
 
 function ModelCard({
   model,
+  isComparing,
+  pendingAction,
+  onRequestConfirm,
   onCompare,
   onTestInSandbox,
   onActivate,
@@ -518,6 +720,9 @@ function ModelCard({
   busy,
 }: {
   model: ModelRead
+  isComparing: boolean
+  pendingAction: ConfirmAction | null
+  onRequestConfirm: (action: ConfirmAction | null) => void
   onCompare: () => void
   onTestInSandbox: () => void
   onActivate: (force?: boolean) => void
@@ -539,12 +744,21 @@ function ModelCard({
   const diagnosticArtifacts = readDiagnosticArtifacts(model)
 
   return (
-    <article className="glass-card p-6 transition-all duration-300 space-y-4">
+    <article
+      className={`glass-card p-6 transition-all duration-300 space-y-4 ${
+        isComparing ? 'ring-2 ring-[#5B4EFF]/55 border-[#5B4EFF]/45 bg-white/85' : ''
+      }`}
+    >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-3 min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">{model.version}</h2>
+            <h2 className="text-xl font-extrabold text-slate-900 tracking-tight break-all">{model.version}</h2>
             <StatusPill status={model.status} />
+            {isComparing ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#EEECFF] px-3 py-0.5 text-xs font-extrabold text-[#5B4EFF] border border-[#5B4EFF]/30">
+                <GitCompare size={12} /> 正在对比
+              </span>
+            ) : null}
             {formatVersion != null ? (
               formatVersion < 3 ? (
                 <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-3 py-0.5 text-xs font-extrabold text-amber-800 border border-amber-400/50">
@@ -611,14 +825,14 @@ function ModelCard({
         <div className="flex flex-wrap items-center gap-2">
           <a
             href={modelsApi.downloadBundleUrl(model.id)}
-            className="quiet-button text-xs font-bold inline-flex items-center gap-1.5 rounded-full px-4 py-2"
+            className="quiet-button min-h-11 text-xs font-bold inline-flex items-center gap-1.5 rounded-full px-4 py-2"
           >
             <Download size={14} /> 下载模型包
           </a>
           <button
             type="button"
             onClick={onTestInSandbox}
-            className="quiet-button text-xs font-bold inline-flex items-center gap-1.5 rounded-full px-4 py-2"
+            className="quiet-button min-h-11 text-xs font-bold inline-flex items-center gap-1.5 rounded-full px-4 py-2"
           >
             <FlaskConical size={14} /> 在线实测
           </button>
@@ -627,49 +841,129 @@ function ModelCard({
             <>
               <button
                 type="button"
-                className="quiet-button text-xs font-bold inline-flex items-center gap-1.5 rounded-full px-4 py-2"
+                aria-pressed={isComparing}
+                className={`quiet-button min-h-11 text-xs font-bold inline-flex items-center gap-1.5 rounded-full px-4 py-2 ${
+                  isComparing ? 'border-[#5B4EFF] bg-[#EEECFF] text-[#5B4EFF]' : ''
+                }`}
                 onClick={onCompare}
               >
-                <GitCompare size={15} /> 对比评估
+                <GitCompare size={15} /> {isComparing ? '查看对比' : '对比评估'}
               </button>
               <button
                 type="button"
                 disabled={busy}
-                className="primary-button text-xs font-bold inline-flex items-center gap-1.5 rounded-full px-5 py-2 disabled:opacity-50"
+                className="primary-button min-h-11 text-xs font-bold inline-flex items-center gap-1.5 rounded-full px-5 py-2 disabled:opacity-50"
                 onClick={() => onActivate(false)}
               >
                 <CheckCircle2 size={15} /> 正式发布
               </button>
-              <button
-                type="button"
-                disabled={busy}
-                className="quiet-button text-xs font-bold rounded-full px-4 py-2 disabled:opacity-50"
-                onClick={() => onActivate(true)}
-              >
-                强制上线
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                className="quiet-button text-xs font-bold text-rose-600 hover:bg-rose-50 hover:border-rose-200 border-transparent rounded-full px-4 py-2 disabled:opacity-50"
-                onClick={() => onReject()}
-              >
-                拒绝该候选
-              </button>
+
+              {pendingAction === 'force' ? (
+                <div
+                  role="group"
+                  aria-label="确认强制上线"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-500/10 p-1"
+                >
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => onActivate(true)}
+                    className="min-h-9 rounded-full bg-amber-600 hover:bg-amber-700 px-3.5 py-1.5 text-xs font-extrabold text-white transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    确认强制上线
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => onRequestConfirm(null)}
+                    className="min-h-9 rounded-full bg-white/90 hover:bg-white px-3 py-1.5 text-xs font-bold text-slate-700 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    取消
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="quiet-button min-h-11 text-xs font-bold rounded-full px-4 py-2 disabled:opacity-50"
+                  onClick={() => onRequestConfirm('force')}
+                >
+                  强制上线
+                </button>
+              )}
+
+              {pendingAction === 'reject' ? (
+                <div
+                  role="group"
+                  aria-label="确认拒绝该候选"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-500/10 p-1"
+                >
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => onReject()}
+                    className="min-h-9 rounded-full bg-rose-600 hover:bg-rose-700 px-3.5 py-1.5 text-xs font-extrabold text-white transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    确认拒绝
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => onRequestConfirm(null)}
+                    className="min-h-9 rounded-full bg-white/90 hover:bg-white px-3 py-1.5 text-xs font-bold text-slate-700 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    取消
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="quiet-button min-h-11 text-xs font-bold text-rose-600 hover:bg-rose-50 hover:border-rose-200 border-transparent rounded-full px-4 py-2 disabled:opacity-50"
+                  onClick={() => onRequestConfirm('reject')}
+                >
+                  拒绝该候选
+                </button>
+              )}
             </>
           ) : null}
           {model.status === 'archived' ? (
-            <button
-              type="button"
-              disabled={busy}
-              className="quiet-button text-xs font-bold inline-flex items-center gap-1.5 rounded-full px-4 py-2 disabled:opacity-50"
-              onClick={onRollback}
-            >
-              <RotateCcw size={14} /> 回滚到此版本
-            </button>
+            pendingAction === 'rollback' ? (
+              <div
+                role="group"
+                aria-label="确认回滚到此版本"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#5B4EFF]/35 bg-[#EEECFF]/80 p-1"
+              >
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={onRollback}
+                  className="min-h-9 inline-flex items-center gap-1 rounded-full bg-[#5B4EFF] hover:bg-[#483AE7] px-3.5 py-1.5 text-xs font-extrabold text-white transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <RotateCcw size={13} /> 确认回滚
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onRequestConfirm(null)}
+                  className="min-h-9 rounded-full bg-white/90 hover:bg-white px-3 py-1.5 text-xs font-bold text-slate-700 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  取消
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={busy}
+                className="quiet-button min-h-11 text-xs font-bold inline-flex items-center gap-1.5 rounded-full px-4 py-2 disabled:opacity-50"
+                onClick={() => onRequestConfirm('rollback')}
+              >
+                <RotateCcw size={14} /> 回滚到此版本
+              </button>
+            )
           ) : null}
           {model.status === 'active' ? (
-            <span className="inline-flex items-center gap-2 rounded-full bg-[#5B4EFF] px-4 py-2 text-xs font-extrabold text-white shadow-[0_4px_14px_rgba(91,78,255,0.4)]">
+            <span className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#5B4EFF] px-4 py-2 text-xs font-extrabold text-white shadow-[0_4px_14px_rgba(91,78,255,0.4)]">
               <CheckCircle2 size={15} /> 正在提供线上预测服务
             </span>
           ) : null}
@@ -704,15 +998,36 @@ function ModelCard({
   )
 }
 
-function MetricBlock({ title, model, isCandidate }: { title: string; model: ModelRead | null; isCandidate?: boolean }) {
+const COMPARISON_METRICS: Array<{ label: string; key: string; higherIsBetter: boolean }> = [
+  { label: 'PR-AUC', key: 'pr_auc', higherIsBetter: true },
+  { label: 'ROC-AUC', key: 'roc_auc', higherIsBetter: true },
+  { label: 'Val Loss', key: 'loss', higherIsBetter: false },
+  { label: 'Cal LogLoss', key: 'log_loss', higherIsBetter: false },
+  { label: 'ECE (校准误差)', key: 'ece', higherIsBetter: false },
+  { label: 'Brier Score', key: 'brier', higherIsBetter: false },
+  { label: 'Precision', key: 'precision', higherIsBetter: true },
+  { label: 'Recall', key: 'recall', higherIsBetter: true },
+]
+
+function MetricBlock({
+  title,
+  model,
+  baselineModel,
+  isCandidate,
+}: {
+  title: string
+  model: ModelRead | null
+  baselineModel?: ModelRead | null
+  isCandidate?: boolean
+}) {
   const formatVersion = model ? readFormatVersion(model) : null
   const bias = model ? readCalibrationBias(model) : 0
   const hygiene = model ? buildHygienePills(model) : []
 
   return (
     <div className="p-6 space-y-3">
-      <div className="font-extrabold text-sm text-slate-900 flex items-center justify-between gap-2">
-        <span>{title}</span>
+      <div className="font-extrabold text-sm text-slate-900 flex flex-wrap items-center justify-between gap-2">
+        <span className="break-all">{title}</span>
         <div className="flex items-center gap-1.5">
           {formatVersion != null ? (
             <span
@@ -732,23 +1047,47 @@ function MetricBlock({ title, model, isCandidate }: { title: string; model: Mode
       </div>
       {model ? (
         <div className="space-y-1.5 text-xs font-semibold text-slate-600">
-          {[
-            ['PR-AUC', metric(model, 'pr_auc')],
-            ['ROC-AUC', metric(model, 'roc_auc')],
-            ['Val Loss', metric(model, 'loss')],
-            ['Cal LogLoss', metric(model, 'log_loss')],
-            ['ECE (校准误差)', metric(model, 'ece')],
-            ['Brier Score', metric(model, 'brier')],
-            ['Precision', metric(model, 'precision')],
-            ['Recall', metric(model, 'recall')],
-            ['判定阈值', model.decision_threshold.toFixed(3)],
-            ['Platt 温度 T / 偏置 b', `T=${model.temperature.toFixed(2)} / b=${formatSigned(bias)}`],
-          ].map(([name, val]) => (
-            <div key={name} className="flex justify-between border-b border-slate-200/60 py-1.5 last:border-b-0">
-              <span>{name}</span>
-              <span className="font-mono font-bold text-slate-900">{val}</span>
-            </div>
-          ))}
+          {COMPARISON_METRICS.map((item) => {
+            const val = metric(model, item.key)
+            const candNum = isCandidate ? readMetricNumber(model, item.key) : null
+            const baseNum = isCandidate && baselineModel ? readMetricNumber(baselineModel, item.key) : null
+            const hasDelta = candNum != null && baseNum != null
+            const diff = hasDelta ? candNum - baseNum : 0
+            const isFlat = Math.abs(diff) < 0.00005
+            const isImproved = !isFlat && (item.higherIsBetter ? diff > 0 : diff < 0)
+            const deltaText = isFlat
+              ? 'Δ 0.0000'
+              : `Δ ${diff > 0 ? '+' : ''}${diff.toFixed(4)}`
+            const deltaTone = isFlat
+              ? 'bg-slate-200/70 text-slate-600 border border-slate-300/60'
+              : isImproved
+                ? 'bg-emerald-500/12 text-emerald-700 border border-emerald-200/80'
+                : 'bg-rose-500/12 text-rose-700 border border-rose-200/80'
+
+            return (
+              <div key={item.key} className="flex items-center justify-between gap-2 border-b border-slate-200/60 py-1.5">
+                <span>{item.label}</span>
+                <span className="inline-flex items-center gap-1.5 font-mono font-bold text-slate-900">
+                  {hasDelta ? (
+                    <span className={`rounded-full px-2 py-0.5 text-[0.66rem] font-extrabold ${deltaTone}`}>
+                      {deltaText}
+                    </span>
+                  ) : null}
+                  <span>{val}</span>
+                </span>
+              </div>
+            )
+          })}
+          <div className="flex justify-between border-b border-slate-200/60 py-1.5">
+            <span>判定阈值</span>
+            <span className="font-mono font-bold text-slate-900">{model.decision_threshold.toFixed(3)}</span>
+          </div>
+          <div className="flex justify-between border-b border-slate-200/60 py-1.5 last:border-b-0">
+            <span>Platt 温度 T / 偏置 b</span>
+            <span className="font-mono font-bold text-slate-900">
+              T={model.temperature.toFixed(2)} / b={formatSigned(bias)}
+            </span>
+          </div>
           {hygiene.map((pill) => (
             <div key={pill.label} className="flex justify-between border-t border-slate-200/60 pt-1.5">
               <span>{pill.label}</span>
@@ -757,7 +1096,7 @@ function MetricBlock({ title, model, isCandidate }: { title: string; model: Mode
           ))}
         </div>
       ) : (
-        <div className="py-6 text-center text-xs font-medium text-slate-400">— 暂无数据 —</div>
+        <div className="py-6 text-center text-xs font-medium text-slate-400">暂无可对比的模型数据</div>
       )}
     </div>
   )
@@ -854,13 +1193,11 @@ function readDiagnosticArtifacts(model: ModelRead): string[] {
 }
 
 function StatusPill({ status }: { status: string }) {
-  const tone =
-    status === 'active'
-      ? 'bg-[#5B4EFF] text-white font-extrabold shadow-[0_4px_12px_rgba(91,78,255,0.35)]'
-      : status === 'candidate'
-        ? 'bg-amber-500 text-white font-extrabold shadow-sm'
-        : 'bg-slate-200/80 text-slate-700 font-bold border border-slate-300/60'
-  return <span className={`rounded-full px-3 py-0.5 text-xs ${tone}`}>{status}</span>
+  const meta = MODEL_STATUS_META[status] ?? {
+    label: status,
+    pillClass: 'bg-slate-200/80 text-slate-700 font-bold border border-slate-300/60',
+  }
+  return <span className={`rounded-full px-3 py-0.5 text-xs ${meta.pillClass}`}>{meta.label}</span>
 }
 
 

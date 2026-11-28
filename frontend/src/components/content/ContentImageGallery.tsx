@@ -1,5 +1,5 @@
-import { ChevronLeft, ChevronRight, Maximize2, Image as ImageIcon } from 'lucide-react'
-import { useState } from 'react'
+import { ChevronLeft, ChevronRight, Maximize2, Image as ImageIcon, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import type { MediaRead } from '../../api/types'
 import { AuthImage } from '../AuthImage'
 
@@ -19,20 +19,77 @@ export function ContentImageGallery({
   onImageIndexChange,
 }: ContentImageGalleryProps) {
   const [fullscreen, setFullscreen] = useState(false)
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null)
 
-  const currentMedia = media[imageIndex]
+  const safeIndex = Math.min(Math.max(0, imageIndex), Math.max(0, media.length - 1))
+  const currentMedia = media[safeIndex]
+  const isFirst = safeIndex === 0
+  const isLast = safeIndex >= media.length - 1
+
+  useEffect(() => {
+    setFullscreen(false)
+  }, [contentId])
+
+  useEffect(() => {
+    if (!fullscreen) return
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        setFullscreen(false)
+      }
+    }
+
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.body.style.overflow = previousOverflow
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [fullscreen])
+
+  function handleTouchStart(event: React.TouchEvent<HTMLDivElement>) {
+    if (media.length <= 1 || event.touches.length !== 1) {
+      touchStartRef.current = null
+      return
+    }
+    const touch = event.touches[0]
+    touchStartRef.current = { x: touch.clientX, y: touch.clientY }
+  }
+
+  function handleTouchEnd(event: React.TouchEvent<HTMLDivElement>) {
+    const start = touchStartRef.current
+    touchStartRef.current = null
+    if (!start || media.length <= 1 || event.changedTouches.length === 0) return
+    const touch = event.changedTouches[0]
+    const deltaX = touch.clientX - start.x
+    const deltaY = touch.clientY - start.y
+    if (Math.abs(deltaX) > 45 && Math.abs(deltaX) > Math.abs(deltaY) * 1.2) {
+      if (deltaX < 0 && safeIndex < media.length - 1) {
+        onImageIndexChange(safeIndex + 1)
+      } else if (deltaX > 0 && safeIndex > 0) {
+        onImageIndexChange(safeIndex - 1)
+      }
+    }
+  }
 
   return (
     <>
-      <div className="relative w-full bg-[#0D0C1D] overflow-hidden group">
+      <div
+        className="relative w-full bg-[#0D0C1D] overflow-hidden group"
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+      >
         {media.length > 0 ? (
           media.map((item, i) => (
             <div
               key={item.id}
-              aria-hidden={i !== imageIndex}
+              aria-hidden={i !== safeIndex}
               className={[
                 'flex w-full items-center justify-center transition-all duration-300',
-                i === imageIndex
+                i === safeIndex
                   ? 'relative z-10 opacity-100 scale-100'
                   : 'pointer-events-none absolute inset-0 z-0 opacity-0 scale-95',
               ].join(' ')}
@@ -56,21 +113,21 @@ export function ContentImageGallery({
           </div>
         )}
 
-        {/* Counter Badge */}
+        {/* Counter Badge & Fullscreen Trigger */}
         {media.length > 0 && (
           <div className="absolute top-2.5 right-2.5 sm:top-4 sm:right-4 z-20 flex items-center gap-1.5 sm:gap-2">
-            <span className="rounded-full bg-black/60 backdrop-blur-xl border border-white/20 px-2.5 py-0.5 sm:px-3.5 sm:py-1 text-[0.7rem] sm:text-xs font-bold text-white shadow-lg">
-              {imageIndex + 1} / {media.length}
+            <span className="rounded-full bg-black/60 backdrop-blur-xl border border-white/20 px-2.5 py-1 sm:px-3.5 sm:py-1 text-[0.7rem] sm:text-xs font-bold text-white shadow-lg tabular-nums">
+              {safeIndex + 1} / {media.length}
             </span>
             {currentMedia && (
               <button
                 type="button"
                 onClick={() => setFullscreen(true)}
-                className="grid h-6 w-6 sm:h-8 sm:w-8 place-items-center rounded-full bg-black/60 backdrop-blur-xl border border-white/20 text-white hover:bg-white hover:text-slate-900 transition-all cursor-pointer shadow-lg hover:scale-110"
+                aria-label="全屏放大"
                 title="全屏放大"
+                className="grid h-9 w-9 sm:h-10 sm:w-10 place-items-center rounded-full bg-black/60 backdrop-blur-xl border border-white/20 text-white hover:bg-white hover:text-slate-900 transition-all cursor-pointer shadow-lg hover:scale-105"
               >
-                <Maximize2 size={12} className="sm:hidden" />
-                <Maximize2 size={14} className="hidden sm:block" />
+                <Maximize2 size={15} />
               </button>
             )}
           </div>
@@ -81,21 +138,29 @@ export function ContentImageGallery({
           <>
             <button
               type="button"
-              className="absolute top-1/2 left-2 sm:left-4 z-20 grid h-8 w-8 sm:h-11 sm:w-11 -translate-y-1/2 cursor-pointer place-items-center rounded-full bg-white/80 text-slate-900 shadow-2xl backdrop-blur-2xl opacity-90 sm:opacity-80 group-hover:opacity-100 transition-all duration-200 hover:scale-110 hover:bg-white"
-              onClick={() => onImageIndexChange(Math.max(0, imageIndex - 1))}
+              disabled={isFirst}
+              className={`absolute top-1/2 left-2 sm:left-4 z-20 grid h-10 w-10 sm:h-11 sm:w-11 -translate-y-1/2 place-items-center rounded-full bg-white/85 text-slate-900 shadow-2xl backdrop-blur-2xl transition-all duration-200 ${
+                isFirst
+                  ? 'opacity-35 cursor-not-allowed'
+                  : 'cursor-pointer opacity-90 sm:opacity-80 group-hover:opacity-100 hover:scale-105 hover:bg-white'
+              }`}
+              onClick={() => onImageIndexChange(Math.max(0, safeIndex - 1))}
               aria-label="上一张"
             >
-              <ChevronLeft size={18} className="sm:hidden" />
-              <ChevronLeft size={22} className="hidden sm:block" />
+              <ChevronLeft size={20} />
             </button>
             <button
               type="button"
-              className="absolute top-1/2 right-2 sm:right-4 z-20 grid h-8 w-8 sm:h-11 sm:w-11 -translate-y-1/2 cursor-pointer place-items-center rounded-full bg-white/80 text-slate-900 shadow-2xl backdrop-blur-2xl opacity-90 sm:opacity-80 group-hover:opacity-100 transition-all duration-200 hover:scale-110 hover:bg-white"
-              onClick={() => onImageIndexChange(Math.min(media.length - 1, imageIndex + 1))}
+              disabled={isLast}
+              className={`absolute top-1/2 right-2 sm:right-4 z-20 grid h-10 w-10 sm:h-11 sm:w-11 -translate-y-1/2 place-items-center rounded-full bg-white/85 text-slate-900 shadow-2xl backdrop-blur-2xl transition-all duration-200 ${
+                isLast
+                  ? 'opacity-35 cursor-not-allowed'
+                  : 'cursor-pointer opacity-90 sm:opacity-80 group-hover:opacity-100 hover:scale-105 hover:bg-white'
+              }`}
+              onClick={() => onImageIndexChange(Math.min(media.length - 1, safeIndex + 1))}
               aria-label="下一张"
             >
-              <ChevronRight size={18} className="sm:hidden" />
-              <ChevronRight size={22} className="hidden sm:block" />
+              <ChevronRight size={20} />
             </button>
           </>
         ) : null}
@@ -108,11 +173,13 @@ export function ContentImageGallery({
             <button
               key={item.id}
               type="button"
+              aria-label={`查看第 ${i + 1} 张图片`}
+              aria-current={i === safeIndex ? 'true' : undefined}
               onClick={() => onImageIndexChange(i)}
               className={[
                 'relative h-12 w-12 sm:h-16 sm:w-16 shrink-0 cursor-pointer overflow-hidden rounded-xl sm:rounded-2xl border-2 transition-all duration-200',
-                i === imageIndex 
-                  ? 'border-[#5B4EFF] shadow-[0_0_15px_rgba(91,78,255,0.6)] scale-105 ring-2 ring-[#5B4EFF]/40' 
+                i === safeIndex
+                  ? 'border-[#5B4EFF] shadow-[0_0_15px_rgba(91,78,255,0.6)] scale-105 ring-2 ring-[#5B4EFF]/40'
                   : 'border-white/10 opacity-50 hover:opacity-100 hover:border-white/30',
               ].join(' ')}
             >
@@ -124,25 +191,79 @@ export function ContentImageGallery({
 
       {/* Fullscreen Overlay Modal */}
       {fullscreen && currentMedia && (
-        <div 
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-2xl p-4 animate-in fade-in duration-200"
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="全屏预览"
+          data-fullscreen-gallery="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/92 backdrop-blur-2xl p-4 sm:p-8 animate-in fade-in duration-200"
           onClick={() => setFullscreen(false)}
+          onTouchStart={handleTouchStart}
+          onTouchEnd={handleTouchEnd}
         >
-          <div className="relative max-h-full max-w-full">
+          {/* Top Bar */}
+          <div
+            className="fixed top-4 right-4 left-4 z-50 flex items-center justify-between gap-3 pointer-events-none"
+          >
+            <span className="pointer-events-auto rounded-full bg-white/15 backdrop-blur-xl border border-white/20 px-3.5 py-1.5 text-xs font-bold text-white tabular-nums">
+              {safeIndex + 1} / {media.length}
+            </span>
             <button
               type="button"
-              className="absolute -top-12 right-0 text-white hover:text-white font-bold text-xs bg-white/20 px-4 py-1.5 rounded-full backdrop-blur-xl border border-white/20"
-              onClick={() => setFullscreen(false)}
+              className="pointer-events-auto inline-flex min-h-10 items-center gap-1.5 text-white hover:bg-white hover:text-slate-900 font-bold text-xs bg-white/15 px-4 py-2 rounded-full backdrop-blur-xl border border-white/25 transition-colors cursor-pointer"
+              onClick={(event) => {
+                event.stopPropagation()
+                setFullscreen(false)
+              }}
             >
-              关闭 (Esc)
+              <X size={15} /> 关闭 (Esc)
             </button>
+          </div>
+
+          {media.length > 1 ? (
+            <>
+              <button
+                type="button"
+                disabled={isFirst}
+                aria-label="上一张"
+                onClick={(event) => {
+                  event.stopPropagation()
+                  if (!isFirst) onImageIndexChange(safeIndex - 1)
+                }}
+                className={`fixed top-1/2 left-3 sm:left-6 z-50 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-white/85 text-slate-900 shadow-2xl backdrop-blur-2xl transition-all duration-200 ${
+                  isFirst ? 'opacity-35 cursor-not-allowed' : 'cursor-pointer hover:scale-105 hover:bg-white'
+                }`}
+              >
+                <ChevronLeft size={22} />
+              </button>
+              <button
+                type="button"
+                disabled={isLast}
+                aria-label="下一张"
+                onClick={(event) => {
+                  event.stopPropagation()
+                  if (!isLast) onImageIndexChange(safeIndex + 1)
+                }}
+                className={`fixed top-1/2 right-3 sm:right-6 z-50 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-white/85 text-slate-900 shadow-2xl backdrop-blur-2xl transition-all duration-200 ${
+                  isLast ? 'opacity-35 cursor-not-allowed' : 'cursor-pointer hover:scale-105 hover:bg-white'
+                }`}
+              >
+                <ChevronRight size={22} />
+              </button>
+            </>
+          ) : null}
+
+          <div
+            className="relative max-h-full max-w-full"
+            onClick={(event) => event.stopPropagation()}
+          >
             <AuthImage
               contentId={contentId}
               mediaId={currentMedia.id}
               alt={title}
               lazy={false}
-              className="max-h-[90vh] max-w-[95vw]"
-              imgClassName="max-h-[90vh] max-w-[95vw] object-contain rounded-2xl shadow-2xl"
+              className="max-h-[86vh] max-w-[92vw]"
+              imgClassName="max-h-[86vh] max-w-[92vw] object-contain rounded-2xl shadow-2xl select-none"
             />
           </div>
         </div>

@@ -85,8 +85,17 @@ export function RequireAuth({ children }: { children: ReactNode }) {
 
   if (loading) {
     return (
-      <div className="grid min-h-screen place-items-center text-muted">
-        正在检查登录状态…
+      <div className="grid min-h-screen place-items-center px-4" role="status" aria-live="polite">
+        <div className="glass-card flex w-full max-w-xs flex-col items-center gap-3.5 px-8 py-7 text-center">
+          <span
+            aria-hidden="true"
+            className="inline-block h-8 w-8 animate-spin rounded-full border-3 border-[#5B4EFF]/20 border-t-[#5B4EFF]"
+          />
+          <div className="space-y-1">
+            <p className="text-sm font-bold text-slate-900">正在检查登录状态…</p>
+            <p className="text-xs font-medium text-slate-500">正在同步本地会话信息</p>
+          </div>
+        </div>
       </div>
     )
   }

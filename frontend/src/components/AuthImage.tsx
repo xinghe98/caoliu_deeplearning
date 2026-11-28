@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { AlertCircle, RotateCcw } from 'lucide-react'
 import { mediaUrl } from '../api/client'
 
 type AuthImageProps = {
@@ -11,10 +12,55 @@ type AuthImageProps = {
   lazy?: boolean
 }
 
+const MAX_BLOB_CACHE = 200
 const blobCache = new Map<string, string>()
+const mountedCounts = new Map<string, number>()
 
 function cacheKey(contentId: string, mediaId: string) {
   return `${contentId}/${mediaId}`
+}
+
+function getCachedBlob(key: string): string | null {
+  const existing = blobCache.get(key)
+  if (!existing) return null
+  // Refresh LRU order
+  blobCache.delete(key)
+  blobCache.set(key, existing)
+  return existing
+}
+
+function putCachedBlob(key: string, objectUrl: string): string {
+  const existing = blobCache.get(key)
+  if (existing) {
+    if (existing !== objectUrl) {
+      URL.revokeObjectURL(objectUrl)
+    }
+    blobCache.delete(key)
+    blobCache.set(key, existing)
+    return existing
+  }
+
+  while (blobCache.size >= MAX_BLOB_CACHE) {
+    let victimKey: string | undefined
+    for (const candidateKey of blobCache.keys()) {
+      if ((mountedCounts.get(candidateKey) ?? 0) === 0) {
+        victimKey = candidateKey
+        break
+      }
+    }
+    if (!victimKey) {
+      victimKey = blobCache.keys().next().value
+    }
+    if (!victimKey) break
+    const victimUrl = blobCache.get(victimKey)
+    blobCache.delete(victimKey)
+    if (victimUrl && (mountedCounts.get(victimKey) ?? 0) === 0) {
+      URL.revokeObjectURL(victimUrl)
+    }
+  }
+
+  blobCache.set(key, objectUrl)
+  return objectUrl
 }
 
 export function AuthImage({
@@ -26,14 +72,32 @@ export function AuthImage({
   lazy = true,
 }: AuthImageProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
-  const contentIdRef = useRef(contentId)
+  const activeKeyRef = useRef(cacheKey(contentId, mediaId))
   const [visible, setVisible] = useState(!lazy)
+  const [retryCount, setRetryCount] = useState(0)
   const [src, setSrc] = useState<string | null>(() => {
     if (!contentId || !mediaId) return null
-    return blobCache.get(cacheKey(contentId, mediaId)) ?? null
+    return getCachedBlob(cacheKey(contentId, mediaId))
   })
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    if (!contentId || !mediaId || !src) return
+    const key = cacheKey(contentId, mediaId)
+    mountedCounts.set(key, (mountedCounts.get(key) ?? 0) + 1)
+    return () => {
+      const next = (mountedCounts.get(key) ?? 1) - 1
+      if (next <= 0) {
+        mountedCounts.delete(key)
+        if (blobCache.get(key) !== src) {
+          URL.revokeObjectURL(src)
+        }
+      } else {
+        mountedCounts.set(key, next)
+      }
+    }
+  }, [contentId, mediaId, src])
 
   useEffect(() => {
     if (!lazy) {
@@ -59,12 +123,21 @@ export function AuthImage({
   }, [lazy])
 
   useLayoutEffect(() => {
-    if (!contentId || !mediaId) return
-    const cached = blobCache.get(cacheKey(contentId, mediaId))
+    if (!contentId || !mediaId) {
+      setSrc(null)
+      return
+    }
+    const key = cacheKey(contentId, mediaId)
+    const cached = getCachedBlob(key)
     if (cached) {
+      activeKeyRef.current = key
       setSrc(cached)
       setError('')
       setLoading(false)
+    } else if (key !== activeKeyRef.current) {
+      activeKeyRef.current = key
+      setSrc(null)
+      setError('')
     }
   }, [contentId, mediaId])
 
@@ -72,17 +145,18 @@ export function AuthImage({
     if (!visible || !contentId || !mediaId) return
 
     const key = cacheKey(contentId, mediaId)
-    const cached = blobCache.get(key)
+    const cached = getCachedBlob(key)
     if (cached) {
+      activeKeyRef.current = key
       setSrc(cached)
       setError('')
       setLoading(false)
       return
     }
 
-    if (contentId !== contentIdRef.current) {
+    if (key !== activeKeyRef.current) {
       setSrc(null)
-      contentIdRef.current = contentId
+      activeKeyRef.current = key
     }
 
     let cancelled = false
@@ -103,12 +177,12 @@ export function AuthImage({
         }
         const blob = await response.blob()
         if (cancelled) return
-        const objectUrl = URL.createObjectURL(blob)
-        blobCache.set(key, objectUrl)
+        const objectUrl = putCachedBlob(key, URL.createObjectURL(blob))
         setSrc(objectUrl)
         setLoading(false)
       } catch (err) {
         if (!cancelled) {
+          setSrc(null)
           setError(err instanceof Error ? err.message : '无法加载图片')
           setLoading(false)
         }
@@ -119,15 +193,60 @@ export function AuthImage({
     return () => {
       cancelled = true
     }
-  }, [visible, contentId, mediaId])
+  }, [visible, contentId, mediaId, retryCount])
+
+  const triggerRetry = () => {
+    if (!contentId || !mediaId) return
+    const key = cacheKey(contentId, mediaId)
+    const stale = blobCache.get(key)
+    if (stale && (mountedCounts.get(key) ?? 0) === 0) {
+      URL.revokeObjectURL(stale)
+    }
+    blobCache.delete(key)
+    setError('')
+    setRetryCount((count) => count + 1)
+  }
 
   return (
-    <div ref={containerRef} className={['relative h-full w-full bg-canvas', className].filter(Boolean).join(' ')}>
+    <div
+      ref={containerRef}
+      className={['relative h-full w-full bg-slate-900/20', className].filter(Boolean).join(' ')}
+    >
       {src ? (
         <img src={src} alt={alt} className={imgClassName} draggable={false} />
+      ) : error ? (
+        <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 overflow-hidden px-2 py-2 text-center text-xs text-slate-300">
+          <AlertCircle size={18} className="shrink-0 text-rose-400" />
+          <span className="line-clamp-1 max-w-full text-[0.7rem] font-medium text-slate-300">{error}</span>
+          <span
+            role="button"
+            tabIndex={0}
+            aria-label="重试加载图片"
+            onClick={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              triggerRetry()
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault()
+                event.stopPropagation()
+                triggerRetry()
+              }
+            }}
+            className="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-full border border-white/20 bg-white/15 px-2.5 py-1 text-[0.68rem] font-semibold text-white hover:bg-white/25 transition-colors select-none"
+          >
+            <RotateCcw size={11} />
+            重试
+          </span>
+        </div>
       ) : (
-        <div className="grid h-full place-items-center px-3 text-center text-xs text-muted">
-          {error || (visible && loading ? '加载中…' : '')}
+        <div
+          className={`grid h-full w-full place-items-center px-3 text-center text-xs text-slate-400 ${
+            visible && loading ? 'animate-pulse bg-slate-900/25' : ''
+          }`}
+        >
+          {visible && loading ? <span className="sr-only">正在加载图片…</span> : null}
         </div>
       )}
     </div>

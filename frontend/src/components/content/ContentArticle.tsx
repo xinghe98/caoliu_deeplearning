@@ -4,6 +4,7 @@ import { ContentImageGallery } from './ContentImageGallery'
 
 type ContentArticleProps = {
   item: ContentRead
+  activeLabel?: number | null
   imageIndex: number
   onImageIndexChange: (index: number) => void
   busy: boolean
@@ -14,10 +15,12 @@ type ContentArticleProps = {
   onWatched: () => void
   onCopyMagnet: () => void
   onOpenMagnet: () => void
+  onOpenSource?: () => void
 }
 
 export function ContentArticle({
   item,
+  activeLabel,
   imageIndex,
   onImageIndexChange,
   busy,
@@ -28,6 +31,7 @@ export function ContentArticle({
   onWatched,
   onCopyMagnet,
   onOpenMagnet,
+  onOpenSource,
 }: ContentArticleProps) {
   const media = item.media ?? []
 
@@ -42,6 +46,7 @@ export function ContentArticle({
       />
       <ContentBody
         item={item}
+        activeLabel={activeLabel}
         busy={busy}
         error={error}
         onLike={onLike}
@@ -50,6 +55,7 @@ export function ContentArticle({
         onWatched={onWatched}
         onCopyMagnet={onCopyMagnet}
         onOpenMagnet={onOpenMagnet}
+        onOpenSource={onOpenSource}
       />
     </article>
   )

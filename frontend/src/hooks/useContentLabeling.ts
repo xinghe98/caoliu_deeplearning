@@ -162,6 +162,16 @@ export function useContentLabeling({
     }
   }, [push])
 
+  const openSource = useCallback((item: ContentRead) => {
+    const url = item.source_url?.trim() ?? ''
+    if (!url.startsWith('http://') && !url.startsWith('https://')) {
+      push({ message: '源站链接无效或缺失' })
+      return
+    }
+    void contentApi.event(item.id, 'open_source').catch(() => undefined)
+    window.open(url, '_blank', 'noopener,noreferrer')
+  }, [push])
+
   const submitLabel = useCallback((label: 0 | 1) => {
     if (!current || actionLockRef.current) return
     actionLockRef.current = true
@@ -204,11 +214,41 @@ export function useContentLabeling({
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
+      if (event.ctrlKey || event.metaKey || event.altKey) return
       const target = event.target as HTMLElement | null
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
         return
       }
       if (event.repeat) return
+
+      const insideOtherDialog = Boolean(
+        target?.closest('[role="dialog"]:not([data-fullscreen-gallery="true"])'),
+      )
+      if (insideOtherDialog) return
+
+      if (event.key === 'ArrowLeft') {
+        if (!current) return
+        event.preventDefault()
+        setImageIndex((value) => Math.max(0, value - 1))
+        return
+      }
+      if (event.key === 'ArrowRight') {
+        if (!current) return
+        event.preventDefault()
+        setImageIndex((value) => Math.min(Math.max(0, (current.media?.length || 1) - 1), value + 1))
+        return
+      }
+
+      if (document.querySelector('[data-fullscreen-gallery="true"]')) {
+        return
+      }
+
       if (event.key === '1') {
         event.preventDefault()
         submitLabel(1)
@@ -228,14 +268,6 @@ export function useContentLabeling({
       } else if (event.key.toLowerCase() === 'z') {
         event.preventDefault()
         undoLast()
-      } else if (event.key === 'ArrowLeft') {
-        if (!current) return
-        event.preventDefault()
-        setImageIndex((value) => Math.max(0, value - 1))
-      } else if (event.key === 'ArrowRight') {
-        if (!current) return
-        event.preventDefault()
-        setImageIndex((value) => Math.min((current.media.length || 1) - 1, value + 1))
       }
     }
     window.addEventListener('keydown', onKey)
@@ -251,5 +283,6 @@ export function useContentLabeling({
     toggleWatched,
     copyMagnet,
     openMagnet,
+    openSource,
   }
 }
