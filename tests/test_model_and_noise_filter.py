@@ -300,3 +300,73 @@ def test_pack_candidate_and_model_manager_sync_calibration_bias(platform_env, tm
         assert predictor.decision_threshold == pytest.approx(0.52)
         assert predictor.temperature == pytest.approx(1.3)
         assert predictor.calibration_bias == pytest.approx(-0.65)
+
+
+def test_binary_metrics_probability_clarity_and_blurry_warning():
+    from utils.evaluation import binary_metrics
+
+    labels = np.array([0, 0, 0, 0, 1, 1])
+    sharp_probs = np.array([0.05, 0.08, 0.12, 0.15, 0.78, 0.88])
+    sharp = binary_metrics(labels, sharp_probs, threshold=0.5)
+    assert sharp['uncertain_rate_40_60'] == pytest.approx(0.0)
+    assert sharp['pos_prob_mean'] == pytest.approx(0.83)
+    assert sharp['neg_prob_mean'] == pytest.approx(0.10)
+    assert sharp['prob_separation'] == pytest.approx(0.73)
+    assert sharp['blurry_warning'] is False
+
+    blurry_probs = np.array([0.45, 0.48, 0.50, 0.52, 0.51, 0.54])
+    blurry = binary_metrics(labels, blurry_probs, threshold=0.5)
+    assert blurry['uncertain_rate_40_60'] == pytest.approx(1.0)
+    assert blurry['prob_separation'] < 0.08
+    assert blurry['blurry_warning'] is True
+
+    underfit_probs = np.array([0.08, 0.10, 0.12, 0.14, 0.20, 0.25])
+    underfit = binary_metrics(labels, underfit_probs, threshold=0.45)
+    assert underfit['prob_max'] < 0.45
+    assert underfit['blurry_warning'] is True
+
+
+def test_prior_balanced_loss_tracking_and_pos_weight_helpers():
+    cfg = _offline_config()
+    labels = np.array([1] * 15 + [0] * 85)
+    pw = train.compute_training_pos_weight(labels, cfg)
+    assert pw == pytest.approx((85 / 15) ** 0.5, rel=1e-4)
+    eff_rate, eff_logit = train.compute_effective_prior(labels, pw)
+    assert 0.25 < eff_rate < 0.50
+    assert eff_logit < 0.0
+
+    # Prior-balanced loss tracker must treat base-rate logits symmetrically for pos and neg samples.
+    class _ConstLogitModel(nn.Module):
+        def __init__(self, value: float):
+            super().__init__()
+            self.w = nn.Parameter(torch.tensor([value], dtype=torch.float32))
+
+        def forward(self, images, num_images, input_ids, attention_mask):
+            return self.w.expand(images.size(0), 1)
+
+    model = _ConstLogitModel(eff_logit)
+    opt = torch.optim.SGD(model.parameters(), lr=0.0)
+    tracker = DynamicLossTracker(ema_alpha=1.0)
+    batch = {
+        'images': torch.zeros(2, 1, 3, 4, 4),
+        'num_images': [1, 1],
+        'input_ids': torch.zeros(2, 4, dtype=torch.long),
+        'attention_mask': torch.ones(2, 4, dtype=torch.long),
+        'label': torch.tensor([1.0, 0.0]),
+        'sample_idx': torch.tensor([0, 1]),
+        'sample_weight': torch.tensor([1.0, 1.0]),
+    }
+    train_one_epoch(
+        model,
+        [batch],
+        LabelSmoothingBCELoss(smoothing=0.02, reduction='none'),
+        opt,
+        torch.device('cpu'),
+        epoch=0,
+        loss_tracker=tracker,
+        prior_logit=eff_logit,
+    )
+    # At balanced logit = 0, both positive (idx 0) and negative (idx 1) must have identical ~ln(2) loss!
+    assert tracker.ema_losses[0] == pytest.approx(tracker.ema_losses[1], abs=1e-5)
+    assert tracker.ema_losses[0] == pytest.approx(0.693147, abs=1e-4)
+

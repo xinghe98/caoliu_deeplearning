@@ -8,6 +8,7 @@ in-training per-class loss trimming, and selects checkpoints by validation loss.
 import argparse
 import hashlib
 import json
+import math
 import os
 import warnings
 
@@ -126,6 +127,31 @@ def make_scheduler(optimizer, total_epochs: int, warmup_epochs: int, min_lr_rati
         return min_ratio + (1.0 - min_ratio) * cosine
 
     return optim.lr_scheduler.LambdaLR(optimizer, lr_lambda=lr_lambda)
+
+
+def compute_training_pos_weight(labels, config) -> float:
+    """Compute moderate positive class weight (neg/pos)^power to prevent under-predicting minority positives."""
+    power = float(getattr(config, 'POS_WEIGHT_POWER', 0.0))
+    if power <= 0.0:
+        return 1.0
+    arr = np.asarray(labels, dtype=int)
+    pos = int((arr == 1).sum())
+    neg = int((arr == 0).sum())
+    if pos <= 0 or neg <= 0:
+        return 1.0
+    max_w = float(getattr(config, 'POS_WEIGHT_MAX', 4.0))
+    return float(np.clip((neg / pos) ** power, 1.0, max_w))
+
+
+def compute_effective_prior(labels, pos_weight: float) -> tuple[float, float]:
+    """Return effective weighted positive rate and its logit for bias init & balanced noise tracking."""
+    arr = np.asarray(labels, dtype=int)
+    pos = float((arr == 1).sum())
+    neg = float((arr == 0).sum())
+    denom = pos * float(pos_weight) + neg
+    eff_rate = (pos * float(pos_weight)) / denom if denom > 0 else 0.5
+    eff_rate = min(max(eff_rate, 1e-4), 1.0 - 1e-4)
+    return eff_rate, float(math.log(eff_rate / (1.0 - eff_rate)))
 
 
 def set_finetuning_stage(model, enabled: bool):
@@ -382,7 +408,8 @@ def main():
 
         checkpoint_path = os.path.join(output_dir, config.MODEL_SAVE_PATH)
         start_epoch = 0
-        best_val_loss = float('inf')
+        best_val_log_loss = float('inf')
+        best_val_pr_auc = -float('inf')
         patience = 0
         history = {
             'train_loss': [],
@@ -391,6 +418,8 @@ def main():
             'validation_log_loss': [],
             'validation_pr_auc': [],
             'validation_roc_auc': [],
+            'validation_uncertain_40_60': [],
+            'validation_prob_separation': [],
             'temperature': [],
             'calibration_bias': [],
             'learning_rate': [],
@@ -403,20 +432,31 @@ def main():
                 raise ValueError('仅支持从 v3 新版 checkpoint 续训，请直接从头训练新版模型。')
             model.load_state_dict(checkpoint['model_state_dict'])
             start_epoch = int(checkpoint['epoch']) + 1
-            best_val_loss = float(checkpoint.get('metrics', {}).get('loss', float('inf')))
+            ckpt_metrics = checkpoint.get('metrics', {})
+            best_val_log_loss = float(ckpt_metrics.get('log_loss', ckpt_metrics.get('loss', float('inf'))))
+            best_val_pr_auc = float(ckpt_metrics.get('pr_auc', -float('inf')))
             history = checkpoint.get('history', history)
+            history.setdefault('validation_uncertain_40_60', [])
+            history.setdefault('validation_prob_separation', [])
             noise_summary = checkpoint.get('noise_filter_summary', {'applied': False, 'reason': 'resumed'})
             train_df = train_df.copy().reset_index(drop=True)
             train_df['_sample_weight'] = 1.0
             train_df['_sample_idx'] = np.arange(len(train_df), dtype=int)
-            print(f'从 epoch {start_epoch + 1} 继续训练，当前最佳验证 loss: {best_val_loss:.4f}')
+            pos_weight_val = compute_training_pos_weight(train_df['label'], config)
+            _, effective_prior_logit = compute_effective_prior(train_df['label'], pos_weight_val)
+            print(f'从 epoch {start_epoch + 1} 继续训练，当前最佳校准 NLL: {best_val_log_loss:.4f}')
         else:
             train_df, noise_summary = run_oof_noise_filtering(
                 model, train_df, config, tokenizer, device, output_dir, package_mode=package_mode
             )
+            pos_weight_val = compute_training_pos_weight(train_df['label'], config)
+            eff_rate, effective_prior_logit = compute_effective_prior(train_df['label'], pos_weight_val)
             if getattr(config, 'INIT_CLASSIFIER_BIAS_FROM_PRIOR', True) and len(train_df) > 0:
-                prior_logit = model.init_bias_from_prior(float(train_df['label'].mean()))
-                print(f"✓ 分类头偏置按清洗后正样本先验初始化: pos_rate={train_df['label'].mean():.2%}, bias={prior_logit:.3f}")
+                prior_logit = model.init_bias_from_prior(eff_rate)
+                print(
+                    f"✓ 分类头偏置按加权先验初始化: raw_pos={train_df['label'].mean():.2%}, "
+                    f"pos_weight={pos_weight_val:.2f}, eff_pos={eff_rate:.2%}, bias={prior_logit:.3f}"
+                )
 
         param_stats = model.parameter_summary()
         print(
@@ -442,8 +482,14 @@ def main():
                 shuffle=False,
             )
 
+        pos_weight_tensor = (
+            torch.tensor([pos_weight_val], dtype=torch.float32, device=device)
+            if pos_weight_val > 1.0 + 1e-6
+            else None
+        )
         train_criterion = LabelSmoothingBCELoss(
-            smoothing=float(getattr(config, 'LABEL_SMOOTHING', 0.05)),
+            smoothing=float(getattr(config, 'LABEL_SMOOTHING', 0.02)),
+            pos_weight=pos_weight_tensor,
             reduction='none',
         )
         val_criterion = nn.BCEWithLogitsLoss()
@@ -452,6 +498,7 @@ def main():
             if getattr(config, 'ENABLE_DYNAMIC_NOISE_TRIM', True)
             else None
         )
+        min_early_stop_epoch = int(getattr(config, 'MIN_EARLY_STOP_EPOCH', 6))
 
         optimizer = None
         scheduler = None
@@ -464,6 +511,8 @@ def main():
                     remaining = config.NUM_EPOCHS - epoch
                     stage_warmup = config.WARMUP_EPOCHS if not finetune else min(2, remaining)
                     scheduler = make_scheduler(optimizer, remaining, stage_warmup, config.MIN_LR_RATIO)
+                    if finetune:
+                        patience = 0  # 解冻微调新阶段重置早停计数
                     stage = '主干轻量微调' if finetune else '分类头预热'
                     stats = model.parameter_summary()
                     print(f"\nEpoch {epoch + 1}/{config.NUM_EPOCHS} — {stage} (可训练参数: {stats['trainable']:,})")
@@ -481,9 +530,9 @@ def main():
             dynamic_weights = (
                 loss_tracker.compute_dynamic_weights(
                     epoch,
-                    start_epoch=int(getattr(config, 'DYNAMIC_TRIM_START_EPOCH', 3)),
-                    trim_fraction=float(getattr(config, 'DYNAMIC_TRIM_FRACTION', 0.05)),
-                    min_loss=float(getattr(config, 'DYNAMIC_TRIM_MIN_LOSS', 1.05)),
+                    start_epoch=int(getattr(config, 'DYNAMIC_TRIM_START_EPOCH', 4)),
+                    trim_fraction=float(getattr(config, 'DYNAMIC_TRIM_FRACTION', 0.04)),
+                    min_loss=float(getattr(config, 'DYNAMIC_TRIM_MIN_LOSS', 1.60)),
                 )
                 if loss_tracker is not None
                 else None
@@ -501,6 +550,7 @@ def main():
                 grad_clip_norm=float(getattr(config, 'GRAD_CLIP_NORM', 1.0)),
                 dynamic_weights=dynamic_weights,
                 loss_tracker=loss_tracker,
+                prior_logit=effective_prior_logit,
             )
             scheduler.step()
 
@@ -520,22 +570,36 @@ def main():
             history['validation_log_loss'].append(float(metrics['log_loss']))
             history['validation_pr_auc'].append(float(metrics['pr_auc']))
             history['validation_roc_auc'].append(float(metrics['roc_auc']))
+            history['validation_uncertain_40_60'].append(float(metrics['uncertain_rate_40_60']))
+            history['validation_prob_separation'].append(
+                None if metrics['prob_separation'] is None else float(metrics['prob_separation'])
+            )
             history['temperature'].append(float(metrics['temperature']))
             history['calibration_bias'].append(float(metrics['calibration_bias']))
             history['learning_rate'].append(current_lr)
             history['dynamic_trimmed_count'].append(int(trimmed_count))
 
+            sep_text = f"{metrics['prob_separation']:+.3f}" if metrics['prob_separation'] is not None else 'n/a'
+            warn_tag = ' [模糊告警]' if metrics.get('blurry_warning') else ''
             print(
                 f"Epoch {epoch + 1:02d}/{config.NUM_EPOCHS} | lr={current_lr:.2e} | trim={trimmed_count} | "
                 f"训练 loss={train_loss:.4f}, acc={train_accuracy:.2%} | "
-                f"验证 loss={metrics['loss']:.4f}, cal_nll={metrics['log_loss']:.4f}, "
-                f"PR-AUC={metrics['pr_auc']:.4f}, ROC-AUC={metrics['roc_auc']:.4f}, "
+                f"验证 cal_nll={metrics['log_loss']:.4f}, PR-AUC={metrics['pr_auc']:.4f}, "
+                f"ROC-AUC={metrics['roc_auc']:.4f}, mid40-60={metrics['uncertain_rate_40_60']:.1%}, "
+                f"sep={sep_text}, max_p={metrics['prob_max']:.3f}, "
                 f"T={metrics['temperature']:.2f}, b={metrics['calibration_bias']:+.2f}, "
-                f"th={metrics['threshold']:.3f}"
+                f"th={metrics['threshold']:.3f}{warn_tag}"
             )
 
-            if metrics['loss'] < best_val_loss - 1e-4:
-                best_val_loss, patience = float(metrics['loss']), 0
+            cur_cal_nll = float(metrics['log_loss'])
+            cur_pr_auc = float(metrics['pr_auc']) if math.isfinite(metrics['pr_auc']) else -float('inf')
+            improved = (cur_cal_nll < best_val_log_loss - 1e-4) or (
+                abs(cur_cal_nll - best_val_log_loss) <= 5e-4 and cur_pr_auc > best_val_pr_auc + 1e-4
+            )
+            if improved:
+                best_val_log_loss = min(best_val_log_loss, cur_cal_nll)
+                best_val_pr_auc = max(best_val_pr_auc, cur_pr_auc)
+                patience = 0
                 checkpoint = {
                     'format_version': 3,
                     'epoch': int(epoch),
@@ -552,11 +616,11 @@ def main():
                 }
                 torch.save(checkpoint, checkpoint_path)
                 write_prediction_artifacts(samples, output_dir, 'validation', metrics['threshold'])
-                print('✓ 已按验证集 Loss 最低保存最佳模型')
-            else:
+                print('✓ 已按校准验证 NLL 最低保存最佳模型')
+            elif (epoch + 1) >= min_early_stop_epoch:
                 patience += 1
                 if patience >= config.EARLY_STOPPING_PATIENCE:
-                    print(f'早停：验证集 Loss 连续 {patience} 轮未改善')
+                    print(f'早停：校准验证 NLL 连续 {patience} 轮未改善')
                     break
 
         dynamic_suspect_count = write_dynamic_high_loss_report(train_df, loss_tracker, config, output_dir)
@@ -567,6 +631,7 @@ def main():
             'format_version': 3,
             'validation': checkpoint['metrics'],
             'noise_filter': noise_summary,
+            'pos_weight': float(pos_weight_val),
             'dynamic_high_loss_count': int(dynamic_suspect_count),
             'data_manifest_hash': manifest_hash,
             'run_id': args.run_id,
@@ -592,10 +657,12 @@ def main():
             report['external_test_error_count'] = write_prediction_artifacts(
                 external_samples, output_dir, 'external_test', checkpoint['decision_threshold']
             )
+            ext_m = report['external_test']
+            ext_sep = f"{ext_m['prob_separation']:+.3f}" if ext_m.get('prob_separation') is not None else 'n/a'
             print(
-                f"外部测试 PR-AUC={report['external_test']['pr_auc']:.4f}, "
-                f"ROC-AUC={report['external_test']['roc_auc']:.4f}, "
-                f"precision={report['external_test']['precision']:.2%}"
+                f"外部测试 PR-AUC={ext_m['pr_auc']:.4f}, ROC-AUC={ext_m['roc_auc']:.4f}, "
+                f"precision={ext_m['precision']:.2%}, recall={ext_m['recall']:.2%}, "
+                f"mid40-60={ext_m['uncertain_rate_40_60']:.1%}, sep={ext_sep}, max_p={ext_m['prob_max']:.3f}"
             )
         validation_samples = pd.read_csv(os.path.join(output_dir, 'validation_predictions.csv'), encoding='utf-8-sig')
         report['validation_error_count'] = int(
@@ -607,7 +674,7 @@ def main():
             json.dump(history, handle, ensure_ascii=False, indent=2)
         plot_training_history(
             history['train_loss'],
-            history['validation_loss'],
+            history['validation_log_loss'],
             history['train_accuracy'],
             history['validation_pr_auc'],
             os.path.join(output_dir, 'training_history.png'),

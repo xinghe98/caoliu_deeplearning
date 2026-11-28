@@ -120,6 +120,28 @@ def binary_metrics(labels, probabilities, threshold=0.5):
     precision, recall, f1, _ = precision_recall_fscore_support(
         labels, predictions, average='binary', zero_division=0
     )
+    uncertain_40_60 = float(((probabilities >= 0.40) & (probabilities <= 0.60)).mean()) if len(probabilities) else 0.0
+    uncertain_35_65 = float(((probabilities >= 0.35) & (probabilities <= 0.65)).mean()) if len(probabilities) else 0.0
+    prob_min = float(probabilities.min()) if len(probabilities) else 0.0
+    prob_max = float(probabilities.max()) if len(probabilities) else 0.0
+    prob_mean = float(probabilities.mean()) if len(probabilities) else 0.0
+    prob_std = float(probabilities.std()) if len(probabilities) else 0.0
+
+    pos_mask = labels == 1
+    neg_mask = labels == 0
+    pos_prob_mean = float(probabilities[pos_mask].mean()) if pos_mask.any() else None
+    neg_prob_mean = float(probabilities[neg_mask].mean()) if neg_mask.any() else None
+    prob_separation = (
+        float(pos_prob_mean - neg_prob_mean)
+        if pos_prob_mean is not None and neg_prob_mean is not None
+        else None
+    )
+    blurry_warning = bool(
+        uncertain_40_60 > 0.30
+        or (prob_separation is not None and prob_separation < 0.08)
+        or (len(probabilities) > 0 and prob_max < float(threshold))
+    )
+
     metrics = {
         'threshold': float(threshold),
         'accuracy': float(accuracy_score(labels, predictions)),
@@ -131,6 +153,16 @@ def binary_metrics(labels, probabilities, threshold=0.5):
         'brier_score': float(brier_score_loss(labels, probabilities)),
         'log_loss': float(log_loss(labels, np.clip(probabilities, 1e-6, 1 - 1e-6), labels=[0, 1])),
         'positive_rate': float(predictions.mean()),
+        'prob_min': prob_min,
+        'prob_max': prob_max,
+        'prob_mean': prob_mean,
+        'prob_std': prob_std,
+        'uncertain_rate_40_60': uncertain_40_60,
+        'uncertain_rate_35_65': uncertain_35_65,
+        'pos_prob_mean': pos_prob_mean,
+        'neg_prob_mean': neg_prob_mean,
+        'prob_separation': prob_separation,
+        'blurry_warning': blurry_warning,
         'probability_quantiles': {
             str(q): float(np.quantile(probabilities, q)) for q in (0.05, 0.25, 0.5, 0.75, 0.95)
         },

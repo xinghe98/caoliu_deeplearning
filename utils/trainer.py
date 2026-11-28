@@ -74,6 +74,7 @@ def train_one_epoch(
     grad_clip_norm=1.0,
     dynamic_weights=None,
     loss_tracker=None,
+    prior_logit=0.0,
 ):
     """
     训练一个epoch
@@ -87,7 +88,8 @@ def train_one_epoch(
         epoch: 当前epoch编号
         grad_clip_norm: 梯度裁剪最大范数
         dynamic_weights: 可选 dict[int, float]，按 sample_idx 覆盖样本动态权重
-        loss_tracker: 可选 DynamicLossTracker，记录每样本未平滑 BCE 损失
+        loss_tracker: 可选 DynamicLossTracker，记录每样本先验平衡后的未平滑 BCE 损失
+        prior_logit: 训练集有效先验 logit，用于消除类别不平衡对高损剔除的单边偏差
 
     Returns:
         平均损失和准确率
@@ -130,8 +132,9 @@ def train_one_epoch(
 
         if loss_tracker is not None and sample_indices is not None:
             with torch.no_grad():
+                balanced_logits = logits.detach() - float(prior_logit)
                 raw_per_sample_bce = F.binary_cross_entropy_with_logits(
-                    logits.detach(),
+                    balanced_logits,
                     labels.detach(),
                     reduction='none',
                 ).reshape(-1)
