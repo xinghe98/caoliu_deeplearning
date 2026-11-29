@@ -213,8 +213,15 @@ class FakeXunleiServer:
                 for item in self.subfolders_by_parent.get(parent_id, [])
                 if item.get('kind') == 'drive#folder'
             ]
-            new_id = f'sub_{len(existing_folders) + 1}'
-            real_path = f"{self.default_path.rstrip('/')}/{name}"
+            parent_node = self.vfs_nodes.get(parent_id)
+            parent_real = (
+                (parent_node.get('params') or {}).get('RealPath', '')
+                if parent_node is not None
+                else self.default_path
+            ) or self.default_path
+            suffix = len(existing_folders) + 1
+            new_id = f'sub_{suffix}' if parent_id == 'folder_root_default' else f'sub_{parent_id}_{suffix}'
+            real_path = f"{parent_real.rstrip('/')}/{name}"
             folder_obj = self.add_vfs_folder(new_id, parent_id, name, real_path)
             return httpx.Response(200, json={'file': folder_obj})
 
@@ -309,6 +316,7 @@ def xunlei_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
             return None
         return XunleiClient(
             cfg.xunlei_url,
+            download_path=cfg.xunlei_download_path,
             timeout_seconds=cfg.xunlei_timeout_seconds,
             transport=mock_transport,
         )
@@ -949,3 +957,127 @@ def test_root_folder_safety_guardrail_manual_claim_rename_and_worker_patrol(xunl
     multi_after = client.get(f"/api/v1/contents/{multi_content['id']}").json()
     assert multi_after['download']['rename_status'] == 'renamed'
     assert [item['new_name'] for item in multi_after['download']['renamed_files']] == expected_names
+
+
+def test_xunlei_custom_download_path_resolution_and_creation(xunlei_env, monkeypatch: pytest.MonkeyPatch):
+    client, server, media_dir = xunlei_env
+    # Pre-seed /home/lcg/thunder/downloads/ikuai/video/ in fake VFS
+    server.add_vfs_folder(
+        'folder_ikuai',
+        'folder_root_default',
+        'ikuai',
+        '/home/lcg/thunder/downloads/ikuai/',
+    )
+    server.add_vfs_folder(
+        'folder_ikuai_video',
+        'folder_ikuai',
+        'video',
+        '/home/lcg/thunder/downloads/ikuai/video/',
+    )
+
+    monkeypatch.setenv('XUNLEI_DOWNLOAD_PATH', '/home/lcg/thunder/downloads/ikuai/video/')
+    clear_settings_cache()
+
+    # 1) Status & preview reflect configured subdirectory
+    status_resp = client.get('/api/v1/xunlei/status')
+    assert status_resp.status_code == 200
+    assert status_resp.json()['default_download_path'] == '/home/lcg/thunder/downloads/ikuai/video/'
+
+    content = _ingest_item(client, media_dir, idx=40, title='自定义目录测试影片', info_hash=HASH_5)
+    server.resources_by_magnet[content['magnet_uri']] = [
+        {
+            'id': 'r0',
+            'name': 'feature.mp4',
+            'file_index': 0,
+            'file_size': 900 * MB,
+        }
+    ]
+    preview_resp = client.post(
+        f"/api/v1/contents/{content['id']}/xunlei/preview",
+        headers=_csrf_headers(client),
+    )
+    assert preview_resp.status_code == 200
+    assert preview_resp.json()['default_download_path'] == '/home/lcg/thunder/downloads/ikuai/video/'
+
+    # 2) Download with subfolder creates subfolder under folder_ikuai_video
+    dl_resp = client.post(
+        f"/api/v1/contents/{content['id']}/xunlei/download",
+        headers=_csrf_headers(client),
+        json={
+            'archive_name': '自定义目录测试影片',
+            'create_subfolder': True,
+            'selected_file_indexes': [0],
+        },
+    )
+    assert dl_resp.status_code == 200, dl_resp.text
+    assert dl_resp.json()['download']['target_path'] == '/home/lcg/thunder/downloads/ikuai/video/自定义目录测试影片'
+    assert server.tasks[0]['params']['parent_folder_id'] == 'sub_folder_ikuai_video_1'
+
+    # 3) Relative XUNLEI_DOWNLOAD_PATH without subfolder downloads directly into folder_ikuai_video
+    monkeypatch.setenv('XUNLEI_DOWNLOAD_PATH', 'ikuai/video')
+    clear_settings_cache()
+    content2 = _ingest_item(client, media_dir, idx=41, title='相对路径直存影片', info_hash=HASH_6)
+    server.resources_by_magnet[content2['magnet_uri']] = [
+        {
+            'id': 'r0',
+            'name': 'direct.mp4',
+            'file_index': 0,
+            'file_size': 700 * MB,
+        }
+    ]
+    dl2_resp = client.post(
+        f"/api/v1/contents/{content2['id']}/xunlei/download",
+        headers=_csrf_headers(client),
+        json={
+            'archive_name': '相对路径直存影片',
+            'create_subfolder': False,
+            'selected_file_indexes': [0],
+        },
+    )
+    assert dl2_resp.status_code == 200, dl2_resp.text
+    assert server.tasks[0]['params']['parent_folder_id'] == 'folder_ikuai_video'
+    assert dl2_resp.json()['download']['target_path'] == '/home/lcg/thunder/downloads/ikuai/video/'
+
+    # 4) Missing nested path: status does NOT create it, download auto-creates it
+    monkeypatch.setenv('XUNLEI_DOWNLOAD_PATH', '/home/lcg/thunder/downloads/ikuai/new_bucket')
+    clear_settings_cache()
+    status_missing = client.get('/api/v1/xunlei/status')
+    assert status_missing.status_code == 200
+    assert status_missing.json()['default_download_path'] == '/home/lcg/thunder/downloads/ikuai/new_bucket/'
+    assert all(f['name'] != 'new_bucket' for f in server.subfolders_by_parent['folder_ikuai'])
+
+    dl3_resp = client.post(
+        f"/api/v1/contents/{content2['id']}/xunlei/download",
+        headers=_csrf_headers(client),
+        json={
+            'archive_name': '自动建目录测试',
+            'create_subfolder': False,
+            'selected_file_indexes': [0],
+            'allow_duplicate': True,
+        },
+    )
+    assert dl3_resp.status_code == 200, dl3_resp.text
+    assert any(f['name'] == 'new_bucket' for f in server.subfolders_by_parent['folder_ikuai'])
+    assert dl3_resp.json()['download']['target_path'] == '/home/lcg/thunder/downloads/ikuai/new_bucket'
+
+    # 5) Path outside mounted root or containing '..' fails safely
+    monkeypatch.setenv('XUNLEI_DOWNLOAD_PATH', '/outside/unmounted/dir')
+    clear_settings_cache()
+    bad_status = client.get('/api/v1/xunlei/status')
+    assert bad_status.status_code == 200
+    assert '不在迅雷已挂载下载目录下' in bad_status.json()['detail']
+    bad_dl = client.post(
+        f"/api/v1/contents/{content2['id']}/xunlei/download",
+        headers=_csrf_headers(client),
+        json={'archive_name': 'x', 'create_subfolder': False, 'allow_duplicate': True},
+    )
+    assert bad_dl.status_code == 503
+
+    monkeypatch.setenv('XUNLEI_DOWNLOAD_PATH', 'ikuai/../escape')
+    clear_settings_cache()
+    dotdot_dl = client.post(
+        f"/api/v1/contents/{content2['id']}/xunlei/download",
+        headers=_csrf_headers(client),
+        json={'archive_name': 'x', 'create_subfolder': False, 'allow_duplicate': True},
+    )
+    assert dotdot_dl.status_code == 503

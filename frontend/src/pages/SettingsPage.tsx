@@ -60,6 +60,10 @@ const ENV_VARS: Array<{ name: string; description: string }> = [
     description: 'NAS 迅雷远程下载服务地址 (cnk3x/xunlei Web 端口，例如 http://192.168.1.10:2345)',
   },
   {
+    name: 'XUNLEI_DOWNLOAD_PATH',
+    description: '自定义迅雷默认下载目录（位于迅雷挂载根目录下的绝对或相对子路径，留空跟随迅雷根目录）',
+  },
+  {
     name: 'XUNLEI_MIN_VIDEO_MB',
     description: '磁力预解析判定主视频的最小体积阈值 (单位 MB，用于自动过滤片头广告与小片段)',
   },

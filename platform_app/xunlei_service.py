@@ -74,6 +74,7 @@ def build_xunlei_client(settings: Settings | None = None) -> XunleiClient:
     cfg = settings or get_settings()
     return XunleiClient(
         cfg.xunlei_url,
+        download_path=cfg.xunlei_download_path,
         timeout_seconds=cfg.xunlei_timeout_seconds,
     )
 
@@ -97,9 +98,19 @@ def _require_client(client: XunleiClient | None) -> XunleiClient:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
-def _require_runner(client: XunleiClient, *, include_root_folder: bool = True) -> XunleiRunnerInfo:
+def _require_runner(
+    client: XunleiClient,
+    *,
+    include_root_folder: bool = True,
+    create_download_path: bool = False,
+) -> XunleiRunnerInfo:
     try:
-        return client.require_runner(include_root_folder=include_root_folder)
+        return client.require_runner(
+            include_root_folder=include_root_folder,
+            create_download_path=create_download_path,
+        )
+    except XunleiConfigurationError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     except XunleiAuthError as exc:
         raise HTTPException(status_code=409, detail=str(exc) or '迅雷尚未登录或未绑定设备') from exc
     except XunleiConnectionError as exc:
@@ -625,6 +636,14 @@ def get_xunlei_status(
     try:
         active_client = client if client is not None else build_xunlei_client(settings)
         runner = active_client.discover_runner(include_root_folder=True)
+    except XunleiConfigurationError as exc:
+        return XunleiHealthRead(
+            configured=True,
+            url=url,
+            reachable=True,
+            logged_in=True,
+            detail=str(exc),
+        )
     except XunleiConnectionError as exc:
         return XunleiHealthRead(
             configured=True,
@@ -878,7 +897,11 @@ def create_content_download(
 
     settings = get_settings()
     active_client = _require_client(client)
-    runner = _require_runner(active_client, include_root_folder=True)
+    runner = _require_runner(
+        active_client,
+        include_root_folder=True,
+        create_download_path=True,
+    )
     if not runner.root_folder_id:
         raise HTTPException(status_code=503, detail='未找到迅雷默认下载目录')
 

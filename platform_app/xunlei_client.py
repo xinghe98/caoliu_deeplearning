@@ -114,6 +114,7 @@ class XunleiClient:
         self,
         xunlei_url: str,
         *,
+        download_path: str = '',
         timeout_seconds: float = 12.0,
         token_ttl_seconds: float = TOKEN_CACHE_TTL_SECONDS,
         transport: httpx.BaseTransport | None = None,
@@ -122,6 +123,7 @@ class XunleiClient:
         if not cleaned:
             raise XunleiConfigurationError('尚未配置 XUNLEI_URL')
         self.root_url = cleaned
+        self.download_path = (download_path or '').strip()
         self.cgi_base = f'{self.root_url}/webman/3rdparty/pan-xunlei-com/index.cgi/'
         self.timeout_seconds = float(timeout_seconds)
         self.token_ttl_seconds = float(token_ttl_seconds)
@@ -303,7 +305,142 @@ class XunleiClient:
             if owns_client:
                 http.close()
 
-    def discover_runner(self, *, include_root_folder: bool = True) -> XunleiRunnerInfo:
+    def _list_subfolders(
+        self,
+        space: str,
+        parent_id: str,
+        *,
+        client: httpx.Client,
+        max_pages: int = 20,
+    ) -> list[dict[str, Any]]:
+        folders: list[dict[str, Any]] = []
+        seen_tokens: set[str] = set()
+        page_token = ''
+        for _ in range(max_pages):
+            params: dict[str, Any] = {
+                'space': space,
+                'parent_id': parent_id,
+                'limit': 200,
+                'filters': json.dumps({'kind': {'eq': 'drive#folder'}}),
+            }
+            if page_token:
+                params['page_token'] = page_token
+            resp = self._request('drive/v1/files', params=params, client=client)
+            raw_files = resp.get('files')
+            if isinstance(raw_files, list):
+                folders.extend(f for f in raw_files if isinstance(f, dict))
+            next_token = str(resp.get('next_page_token') or '').strip()
+            if not next_token or next_token in seen_tokens:
+                break
+            seen_tokens.add(next_token)
+            page_token = next_token
+        return folders
+
+    def _resolve_configured_download_path(
+        self,
+        space: str,
+        folders: list[dict[str, Any]],
+        matched_folder: dict[str, Any] | None,
+        default_path: str,
+        *,
+        create_missing: bool,
+        client: httpx.Client,
+    ) -> tuple[str, str]:
+        raw_target = self.download_path.strip().replace('\\', '/')
+        if not raw_target:
+            root_id = str(matched_folder.get('id') or '') if matched_folder is not None else ''
+            resolved_path = default_path
+            if not resolved_path and matched_folder is not None:
+                resolved_path = str((matched_folder.get('params') or {}).get('RealPath') or '')
+            return root_id, resolved_path
+
+        if raw_target.startswith('/'):
+            target_norm = '/' + raw_target.strip('/') if raw_target.strip('/') else '/'
+            best_folder: dict[str, Any] | None = None
+            best_norm = ''
+            for folder in folders:
+                folder_real = str((folder.get('params') or {}).get('RealPath') or '').strip().replace('\\', '/')
+                if not folder_real:
+                    continue
+                folder_norm = '/' + folder_real.strip('/') if folder_real.strip('/') else '/'
+                is_match = (
+                    target_norm == folder_norm
+                    or (folder_norm == '/' and target_norm.startswith('/'))
+                    or target_norm.startswith(folder_norm + '/')
+                )
+                if is_match and len(folder_norm) > len(best_norm):
+                    best_folder = folder
+                    best_norm = folder_norm
+
+            if best_folder is None:
+                raise XunleiConfigurationError(
+                    f'配置的 XUNLEI_DOWNLOAD_PATH ({raw_target}) 不在迅雷已挂载下载目录下'
+                )
+
+            rel_tail = '' if target_norm == best_norm else target_norm[len(best_norm) :].lstrip('/')
+            rel_parts = [part for part in rel_tail.split('/') if part and part != '.']
+            cur_id = str(best_folder.get('id') or '')
+            cur_path = best_norm
+        else:
+            if matched_folder is None:
+                raise XunleiConfigurationError('未找到迅雷默认挂载根目录，无法解析 XUNLEI_DOWNLOAD_PATH')
+            rel_parts = [part for part in raw_target.split('/') if part and part != '.']
+            cur_id = str(matched_folder.get('id') or '')
+            cur_path = (
+                str((matched_folder.get('params') or {}).get('RealPath') or default_path)
+                .strip()
+                .replace('\\', '/')
+                .rstrip('/')
+            )
+
+        if any(part == '..' for part in rel_parts):
+            raise XunleiConfigurationError('配置的 XUNLEI_DOWNLOAD_PATH 不能包含 .. 路径段')
+
+        for segment in rel_parts:
+            if not cur_id:
+                cur_path = f"{cur_path.rstrip('/')}/{segment}"
+                continue
+            children = self._list_subfolders(space, cur_id, client=client)
+            existing = next((f for f in children if f.get('name') == segment), None)
+            if existing is not None:
+                cur_id = str(existing.get('id') or '')
+                existing_real = str((existing.get('params') or {}).get('RealPath') or '').strip()
+                cur_path = existing_real.rstrip('/') if existing_real else f"{cur_path.rstrip('/')}/{segment}"
+            elif create_missing:
+                created_resp = self._request(
+                    'drive/v1/files',
+                    method='POST',
+                    json_body={
+                        'parent_id': cur_id,
+                        'name': segment,
+                        'space': space,
+                        'kind': 'drive#folder',
+                    },
+                    client=client,
+                )
+                file_obj = (
+                    created_resp.get('file')
+                    if isinstance(created_resp.get('file'), dict)
+                    else created_resp
+                )
+                cur_id = str((file_obj or {}).get('id') or '')
+                created_real = str(((file_obj or {}).get('params') or {}).get('RealPath') or '').strip()
+                cur_path = created_real.rstrip('/') if created_real else f"{cur_path.rstrip('/')}/{segment}"
+                if not cur_id:
+                    raise XunleiAPIError(f'创建默认下载目录失败（缺少目录 ID）: {cur_path}')
+            else:
+                cur_id = ''
+                cur_path = f"{cur_path.rstrip('/')}/{segment}"
+
+        normalized_out = cur_path if cur_path.endswith('/') else f'{cur_path}/'
+        return cur_id, normalized_out
+
+    def discover_runner(
+        self,
+        *,
+        include_root_folder: bool = True,
+        create_download_path: bool = False,
+    ) -> XunleiRunnerInfo:
         with self._make_http_client() as http:
             tasks_resp = self._request('drive/v1/tasks', params={'type': 'user#runner'}, client=http)
             tasks = tasks_resp.get('tasks')
@@ -389,10 +526,14 @@ class XunleiClient:
                 if matched_folder is None and folders:
                     matched_folder = folders[0]
 
-                if matched_folder is not None:
-                    root_folder_id = str(matched_folder.get('id') or '')
-                    if not default_path:
-                        default_path = str((matched_folder.get('params') or {}).get('RealPath') or '')
+                root_folder_id, default_path = self._resolve_configured_download_path(
+                    space,
+                    folders,
+                    matched_folder,
+                    default_path,
+                    create_missing=create_download_path,
+                    client=http,
+                )
 
             return XunleiRunnerInfo(
                 logged_in=True,
@@ -406,8 +547,16 @@ class XunleiClient:
                 free_bytes=free_bytes,
             )
 
-    def require_runner(self, *, include_root_folder: bool = True) -> XunleiRunnerInfo:
-        info = self.discover_runner(include_root_folder=include_root_folder)
+    def require_runner(
+        self,
+        *,
+        include_root_folder: bool = True,
+        create_download_path: bool = False,
+    ) -> XunleiRunnerInfo:
+        info = self.discover_runner(
+            include_root_folder=include_root_folder,
+            create_download_path=create_download_path,
+        )
         if not info.logged_in or not info.space:
             raise XunleiAuthError('迅雷尚未登录或未绑定设备')
         return info
@@ -440,18 +589,7 @@ class XunleiClient:
         root_path: str = '',
     ) -> tuple[str, str]:
         with self._make_http_client() as http:
-            existing_resp = self._request(
-                'drive/v1/files',
-                params={
-                    'space': space,
-                    'parent_id': root_folder_id,
-                    'limit': 200,
-                    'filters': json.dumps({'kind': {'eq': 'drive#folder'}}),
-                },
-                client=http,
-            )
-            files = existing_resp.get('files')
-            folder_list = [f for f in files if isinstance(f, dict)] if isinstance(files, list) else []
+            folder_list = self._list_subfolders(space, root_folder_id, client=http)
             existing = next((f for f in folder_list if f.get('name') == folder_name), None)
 
             if existing is not None:
