@@ -5,13 +5,14 @@ import re
 import secrets
 import tempfile
 import threading
+import time
 
 import anyio
 from fastapi import Body, Depends, FastAPI, File, Form, Header, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import exists, func, or_, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from . import candidates as candidates_module
@@ -22,6 +23,7 @@ from .auth import (
     clear_session_cookies,
     create_session,
     enforce_csrf,
+    ensure_csrf_cookie,
     password_hash,
     record_login_failure,
     request_body_hash,
@@ -216,6 +218,30 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title='个人偏好平台 API', version='0.2.0', lifespan=lifespan)
 
 
+SQLITE_WRITE_MAX_ATTEMPTS = 3
+SQLITE_WRITE_RETRY_BASE_SECONDS = 0.05
+
+
+def _is_sqlite_locked_error(exc: OperationalError) -> bool:
+    message = str(exc).lower()
+    return 'locked' in message or 'busy' in message
+
+
+def _begin_sqlite_write(session: Session) -> None:
+    if session.get_bind().dialect.name != 'sqlite':
+        return
+    session.rollback()
+    for attempt in range(1, SQLITE_WRITE_MAX_ATTEMPTS + 1):
+        try:
+            session.connection().exec_driver_sql('BEGIN IMMEDIATE')
+            return
+        except OperationalError as exc:
+            session.rollback()
+            if not _is_sqlite_locked_error(exc) or attempt >= SQLITE_WRITE_MAX_ATTEMPTS:
+                raise HTTPException(status_code=503, detail='数据库繁忙，请稍后重试') from exc
+            time.sleep(SQLITE_WRITE_RETRY_BASE_SECONDS * attempt)
+
+
 def get_content_or_404(session: Session, content_id: str) -> ContentItem:
     content = session.scalar(content_query().where(ContentItem.id == content_id))
     if content is None:
@@ -253,16 +279,27 @@ def logout(
     session: Session = Depends(get_session),
     _: None = Depends(enforce_csrf),
 ):
-    sessions = session.scalars(select(AuthSession).where(AuthSession.user_id == user.id)).all()
-    for auth_session in sessions:
-        session.delete(auth_session)
-    session.commit()
+    user_id = user.id
+    for attempt in range(1, SQLITE_WRITE_MAX_ATTEMPTS + 1):
+        _begin_sqlite_write(session)
+        try:
+            sessions = session.scalars(select(AuthSession).where(AuthSession.user_id == user_id)).all()
+            for auth_session in sessions:
+                session.delete(auth_session)
+            session.commit()
+            break
+        except OperationalError as exc:
+            session.rollback()
+            if not _is_sqlite_locked_error(exc) or attempt >= SQLITE_WRITE_MAX_ATTEMPTS:
+                raise HTTPException(status_code=503, detail='数据库繁忙，请稍后重试') from exc
+            time.sleep(SQLITE_WRITE_RETRY_BASE_SECONDS * attempt)
     clear_session_cookies(response)
     return None
 
 
 @app.get('/api/v1/auth/session', response_model=SessionRead)
-def auth_session(user: User = Depends(require_user)):
+def auth_session(request: Request, response: Response, user: User = Depends(require_user)):
+    ensure_csrf_cookie(request, response)
     return SessionRead(username=user.username)
 
 
@@ -533,8 +570,11 @@ def get_media(content_id: str, media_id: str, session: Session = Depends(get_ses
         raise HTTPException(status_code=404, detail='图片不存在')
     path = Path(media.source_path)
     if not path.is_file():
-        media.status = 'missing'
-        session.commit()
+        try:
+            media.status = 'missing'
+            session.commit()
+        except OperationalError:
+            session.rollback()
         raise HTTPException(status_code=410, detail='原始图片已缺失')
     # Prefer real file type over possibly wrong DB mime (legacy import hardcodes image/jpeg).
     suffix = path.suffix.lower()
@@ -597,6 +637,7 @@ def label_content(
     _: None = Depends(enforce_csrf),
     idempotency_key: str | None = Header(default=None, alias='Idempotency-Key'),
 ):
+    user_id = user.id
     request_hash = request_body_hash({
         'method': 'POST',
         'path': f'/api/v1/contents/{content_id}/label',
@@ -606,7 +647,7 @@ def label_content(
     if idempotency_key:
         existing = get_idempotent_response(
             session,
-            user.id,
+            user_id,
             idempotency_key,
             request_hash,
             legacy_request_hash=legacy_request_hash,
@@ -614,50 +655,90 @@ def label_content(
         )
         if existing:
             return LabelResultRead.model_validate(existing.response_body)
-    content = get_content_or_404(session, content_id)
-    try:
-        event = apply_label(
-            session,
-            content,
-            payload.label,
-            user_id=user.id,
-            model_version=payload.model_version,
-            probability_at_label=payload.probability_at_label,
-        )
-    except LabelConflictError as exc:
-        session.rollback()
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    maybe_queue_training_snapshot(session)
-    session.flush()
-    model_version = active_model_version(session)
-    labeled = get_content_or_404(session, content_id)
-    result = LabelResultRead(
-        **content_read(
-            labeled,
-            model_version,
-            labeled_at=event.created_at,
-        ).model_dump(),
-        label_event_id=event.id,
-    )
-    if idempotency_key:
-        save_idempotent_response(session, user.id, idempotency_key, request_hash, 200, result.model_dump(mode='json'))
-    try:
-        session.commit()
-    except IntegrityError:
-        session.rollback()
-        if not idempotency_key:
+
+    result: LabelResultRead | None = None
+    for attempt in range(1, SQLITE_WRITE_MAX_ATTEMPTS + 1):
+        _begin_sqlite_write(session)
+        try:
+            if idempotency_key:
+                existing = get_idempotent_response(
+                    session,
+                    user_id,
+                    idempotency_key,
+                    request_hash,
+                    legacy_request_hash=legacy_request_hash,
+                    resource_id=content_id,
+                )
+                if existing:
+                    session.rollback()
+                    return LabelResultRead.model_validate(existing.response_body)
+            content = get_content_or_404(session, content_id)
+            try:
+                event = apply_label(
+                    session,
+                    content,
+                    payload.label,
+                    user_id=user_id,
+                    model_version=payload.model_version,
+                    probability_at_label=payload.probability_at_label,
+                )
+            except LabelConflictError as exc:
+                session.rollback()
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+            except ValueError as exc:
+                session.rollback()
+                status_code = 404 if '不存在' in str(exc) else 409
+                raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+            maybe_queue_training_snapshot(session)
+            session.flush()
+            model_version = active_model_version(session)
+            labeled = get_content_or_404(session, content_id)
+            is_watched = labeled.id in watched_content_ids(session, [labeled.id])
+            result = LabelResultRead(
+                **content_read(
+                    labeled,
+                    model_version,
+                    is_watched=is_watched,
+                    labeled_at=event.created_at,
+                ).model_dump(),
+                label_event_id=event.id,
+            )
+            if idempotency_key:
+                save_idempotent_response(
+                    session,
+                    user_id,
+                    idempotency_key,
+                    request_hash,
+                    200,
+                    result.model_dump(mode='json'),
+                )
+            try:
+                session.commit()
+            except IntegrityError:
+                session.rollback()
+                if not idempotency_key:
+                    raise
+                existing = get_idempotent_response(
+                    session,
+                    user_id,
+                    idempotency_key,
+                    request_hash,
+                    legacy_request_hash=legacy_request_hash,
+                    resource_id=content_id,
+                )
+                if existing is None:
+                    raise
+                return LabelResultRead.model_validate(existing.response_body)
+            break
+        except HTTPException:
+            session.rollback()
             raise
-        existing = get_idempotent_response(
-            session,
-            user.id,
-            idempotency_key,
-            request_hash,
-            legacy_request_hash=legacy_request_hash,
-            resource_id=content_id,
-        )
-        if existing is None:
-            raise
-        return LabelResultRead.model_validate(existing.response_body)
+        except OperationalError as exc:
+            session.rollback()
+            if not _is_sqlite_locked_error(exc) or attempt >= SQLITE_WRITE_MAX_ATTEMPTS:
+                raise HTTPException(status_code=503, detail='数据库繁忙，请稍后重试') from exc
+            time.sleep(SQLITE_WRITE_RETRY_BASE_SECONDS * attempt)
+    assert result is not None
     return result
 
 
@@ -669,9 +750,22 @@ def update_watched(
     _user: User = Depends(require_user),
     _: None = Depends(enforce_csrf),
 ):
-    content = get_content_or_404(session, content_id)
-    is_watched = set_content_watched(session, content, payload.watched)
-    session.commit()
+    is_watched = False
+    for attempt in range(1, SQLITE_WRITE_MAX_ATTEMPTS + 1):
+        _begin_sqlite_write(session)
+        try:
+            content = get_content_or_404(session, content_id)
+            is_watched = set_content_watched(session, content, payload.watched)
+            session.commit()
+            break
+        except HTTPException:
+            session.rollback()
+            raise
+        except OperationalError as exc:
+            session.rollback()
+            if not _is_sqlite_locked_error(exc) or attempt >= SQLITE_WRITE_MAX_ATTEMPTS:
+                raise HTTPException(status_code=503, detail='数据库繁忙，请稍后重试') from exc
+            time.sleep(SQLITE_WRITE_RETRY_BASE_SECONDS * attempt)
     refreshed = get_content_or_404(session, content_id)
     return content_read(
         refreshed,
@@ -689,13 +783,25 @@ def content_event(
     _user: User = Depends(require_user),
     _: None = Depends(enforce_csrf),
 ):
-    content = get_content_or_404(session, content_id)
-    # Prefer PUT /watched for toggles; keep event path as one-way mark without clearing labels.
-    if payload.event_type == 'watched':
-        set_content_watched(session, content, True)
-    else:
-        session.add(ViewEvent(content_id=content_id, event_type=payload.event_type))
-    session.commit()
+    for attempt in range(1, SQLITE_WRITE_MAX_ATTEMPTS + 1):
+        _begin_sqlite_write(session)
+        try:
+            content = get_content_or_404(session, content_id)
+            # Prefer PUT /watched for toggles; keep event path as one-way mark without clearing labels.
+            if payload.event_type == 'watched':
+                set_content_watched(session, content, True)
+            else:
+                session.add(ViewEvent(content_id=content_id, event_type=payload.event_type))
+            session.commit()
+            break
+        except HTTPException:
+            session.rollback()
+            raise
+        except OperationalError as exc:
+            session.rollback()
+            if not _is_sqlite_locked_error(exc) or attempt >= SQLITE_WRITE_MAX_ATTEMPTS:
+                raise HTTPException(status_code=503, detail='数据库繁忙，请稍后重试') from exc
+            time.sleep(SQLITE_WRITE_RETRY_BASE_SECONDS * attempt)
     return Response(status_code=204)
 
 
@@ -814,21 +920,41 @@ def undo_label_event(
     user: User = Depends(require_user),
     _: None = Depends(enforce_csrf),
 ):
-    event = session.get(LabelEvent, event_id)
-    if event is None:
-        raise HTTPException(status_code=404, detail='标签事件不存在')
-    try:
-        content = undo_label(session, event, user_id=user.id)
-    except LabelConflictError as exc:
-        session.rollback()
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    session.commit()
-    restored = get_content_or_404(session, content.id)
+    user_id = user.id
+    restored_id: str | None = None
+    for attempt in range(1, SQLITE_WRITE_MAX_ATTEMPTS + 1):
+        _begin_sqlite_write(session)
+        try:
+            event = session.get(LabelEvent, event_id)
+            if event is None:
+                session.rollback()
+                raise HTTPException(status_code=404, detail='标签事件不存在')
+            try:
+                content = undo_label(session, event, user_id=user_id)
+            except LabelConflictError as exc:
+                session.rollback()
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+            except ValueError as exc:
+                session.rollback()
+                status_code = 404 if '不存在' in str(exc) else 409
+                raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+            restored_id = content.id
+            session.commit()
+            break
+        except HTTPException:
+            session.rollback()
+            raise
+        except OperationalError as exc:
+            session.rollback()
+            if not _is_sqlite_locked_error(exc) or attempt >= SQLITE_WRITE_MAX_ATTEMPTS:
+                raise HTTPException(status_code=503, detail='数据库繁忙，请稍后重试') from exc
+            time.sleep(SQLITE_WRITE_RETRY_BASE_SECONDS * attempt)
+    assert restored_id is not None
+    restored = get_content_or_404(session, restored_id)
     return content_read(
         restored,
         active_model_version(session),
+        is_watched=restored.id in watched_content_ids(session, [restored.id]),
         labeled_at=labeled_at_map(session, [restored]).get(restored.id),
     )
 

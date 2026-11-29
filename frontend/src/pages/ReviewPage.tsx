@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Sparkles, RefreshCw, CheckCircle2, Layers } from 'lucide-react'
@@ -59,9 +59,19 @@ export function ReviewPage() {
 
   const items = feedQuery.data ?? []
   const current = items[0] ?? null
+  const prevContentIdRef = useRef<string | null>(null)
 
   useEffect(() => {
     setImageIndex(0)
+    const nextId = current?.id ?? null
+    if (nextId && prevContentIdRef.current && prevContentIdRef.current !== nextId) {
+      if (window.scrollY > 0) {
+        window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })
+      }
+    }
+    if (nextId) {
+      prevContentIdRef.current = nextId
+    }
   }, [current?.id])
 
   useEffect(() => {
@@ -122,7 +132,7 @@ export function ReviewPage() {
   const remaining = items.length
 
   return (
-    <div className="mx-auto max-w-6xl pb-32 md:pb-12">
+    <div className="mx-auto max-w-6xl pb-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:pb-12">
       <div className="mb-3 sm:mb-6 flex flex-col gap-2.5 sm:gap-3.5 border-b border-white/60 pb-3 sm:pb-5">
         <div className="flex items-center sm:items-end justify-between gap-2 sm:gap-4">
           <div className="min-w-0">
@@ -272,7 +282,7 @@ export function ReviewPage() {
 function Skeleton() {
   return (
     <div className="animate-pulse space-y-6" aria-label="正在加载推荐队列">
-      <div className="h-[62vh] rounded-[2.25rem] bg-white/60" />
+      <div className="h-[52svh] sm:h-[62vh] rounded-2xl sm:rounded-3xl md:rounded-[2.25rem] bg-white/60" />
       <div className="h-28 rounded-3xl bg-white/60" />
     </div>
   )

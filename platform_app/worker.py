@@ -32,14 +32,23 @@ class PredictionWorker:
         self._last_xunlei_sync_at = 0.0
         self.manager = ModelManager()
 
-    def _heartbeat(self, session, model_version: str = '') -> None:
+    def _heartbeat(self, session, model_version: str = '', *, commit: bool = True) -> None:
+        effective_version = model_version or self.manager.model_version or ''
         row = session.scalar(select(WorkerHeartbeat).where(WorkerHeartbeat.worker_id == self.worker_id))
         if row is None:
-            session.add(WorkerHeartbeat(worker_id=self.worker_id, model_version=model_version, last_seen_at=utcnow()))
+            session.add(
+                WorkerHeartbeat(
+                    worker_id=self.worker_id,
+                    model_version=effective_version,
+                    last_seen_at=utcnow(),
+                )
+            )
         else:
-            row.model_version = model_version
+            if effective_version or not row.model_version:
+                row.model_version = effective_version
             row.last_seen_at = utcnow()
-        session.commit()
+        if commit:
+            session.commit()
 
     def _claim_batch(self, session, job_type: str = 'predict') -> list[Job]:
         now = utcnow()
@@ -140,7 +149,7 @@ class PredictionWorker:
                     model, predictor = self.manager.load_active(
                         session, predictor_factory=self.predictor_factory
                     )
-                self._heartbeat(session, model.version)
+                self._heartbeat(session, model.version, commit=False)
                 content = session.scalar(
                     select(ContentItem)
                     .options(selectinload(ContentItem.media))

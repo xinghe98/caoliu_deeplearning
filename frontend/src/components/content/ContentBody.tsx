@@ -1,4 +1,5 @@
 import { CheckCheck, CircleDashed, Heart, SkipForward, ThumbsDown, Clock, Tag, Cpu, Keyboard } from 'lucide-react'
+import { createPortal } from 'react-dom'
 import type { ContentRead } from '../../api/types'
 import { ActionButton } from './ActionButton'
 import { MagnetActions } from './MagnetActions'
@@ -57,7 +58,7 @@ export function ContentBody({
 
   return (
     <>
-      <div className="grid gap-4 sm:gap-8 p-3.5 sm:p-6 md:grid-cols-[minmax(0,1fr)_auto] md:p-8 pb-24 md:pb-8">
+      <div className="grid gap-4 sm:gap-8 p-3.5 sm:p-6 md:grid-cols-[minmax(0,1fr)_auto] md:p-8">
         <div>
           <h2 className="page-heading max-w-3xl text-base sm:text-2xl md:text-3xl font-extrabold leading-snug break-words text-slate-900 tracking-tight">
             {item.title_clean || '无标题'}
@@ -230,7 +231,9 @@ function MobileLabelBar({
   onSkip: () => void
   onWatched: () => void
 }) {
-  return (
+  if (typeof document === 'undefined') return null
+
+  return createPortal(
     <div className="fixed inset-x-0 bottom-0 z-40 border-t border-white/80 bg-white/85 backdrop-blur-2xl p-2.5 sm:p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-2xl md:hidden">
       <div className="mx-auto grid max-w-lg grid-cols-4 gap-1.5 sm:gap-2">
         <ActionButton tone="like" active={currentLabel === 1} disabled={busy} onClick={onLike} icon={<Heart size={15} />} label="喜欢" />
@@ -245,7 +248,8 @@ function MobileLabelBar({
           label={watched ? '已看' : '未看'}
         />
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

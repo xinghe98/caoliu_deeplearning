@@ -51,6 +51,10 @@ export function ContentDetailPage() {
   const current = detailQuery.data ?? null
 
   useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })
+  }, [contentId])
+
+  useEffect(() => {
     setImageIndex(0)
   }, [current?.id])
 
@@ -67,8 +71,12 @@ export function ContentDetailPage() {
     void queryClient.invalidateQueries({ queryKey: ['training-status'] })
   }, [contentId, queryClient])
 
-  const consumeLabeledItem = useCallback(async (labeledId: ContentRead['id']) => {
+  const consumeLabeledItem = useCallback(async (labeledId: ContentRead['id'], updated?: ContentRead) => {
     await queryClient.cancelQueries({ queryKey: ['feed'] })
+    if (updated) {
+      await queryClient.cancelQueries({ queryKey: ['content', labeledId] })
+      queryClient.setQueryData<ContentRead>(['content', labeledId], updated)
+    }
     queryClient.setQueriesData<ContentRead[]>(
       { queryKey: ['feed'] },
       (cached) => cached?.filter((item) => item.id !== labeledId),
@@ -78,6 +86,7 @@ export function ContentDetailPage() {
 
   const onWatchedToggle = useCallback(async (updated: ContentRead) => {
     await queryClient.cancelQueries({ queryKey: ['feed'] })
+    await queryClient.cancelQueries({ queryKey: ['content', updated.id] })
     if (updated.is_watched) {
       queryClient.setQueriesData<ContentRead[]>(
         { queryKey: ['feed'] },
@@ -114,7 +123,7 @@ export function ContentDetailPage() {
     return (
       <div className="animate-pulse space-y-6 max-w-6xl mx-auto" aria-label="正在加载内容详情">
         <div className="h-10 w-36 rounded-full bg-white/70" />
-        <div className="h-[60vh] rounded-[2.25rem] bg-white/60" />
+        <div className="h-[52svh] sm:h-[60vh] rounded-2xl sm:rounded-3xl md:rounded-[2.25rem] bg-white/60" />
       </div>
     )
   }
@@ -146,7 +155,7 @@ export function ContentDetailPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl pb-32 md:pb-12">
+    <div className="mx-auto max-w-6xl pb-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:pb-12">
       <div className="mb-3 sm:mb-6 flex items-center justify-between gap-2 border-b border-white/60 pb-3 sm:pb-5">
         <button
           type="button"

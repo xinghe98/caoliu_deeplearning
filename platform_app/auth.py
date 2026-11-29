@@ -47,7 +47,7 @@ def create_session(session: Session, user: User, response: Response) -> None:
         COOKIE_NAME,
         raw_token,
         httponly=True,
-        samesite='strict',
+        samesite='lax',
         secure=settings.cookie_secure,
         max_age=SESSION_DAYS * 24 * 60 * 60,
         path='/',
@@ -56,11 +56,26 @@ def create_session(session: Session, user: User, response: Response) -> None:
         CSRF_COOKIE_NAME,
         csrf_token,
         httponly=False,
-        samesite='strict',
+        samesite='lax',
         secure=settings.cookie_secure,
         max_age=SESSION_DAYS * 24 * 60 * 60,
         path='/',
     )
+
+
+def ensure_csrf_cookie(request: Request, response: Response) -> str:
+    existing = request.cookies.get(CSRF_COOKIE_NAME)
+    csrf_token = existing if existing else secrets.token_urlsafe(32)
+    response.set_cookie(
+        CSRF_COOKIE_NAME,
+        csrf_token,
+        httponly=False,
+        samesite='lax',
+        secure=get_settings().cookie_secure,
+        max_age=SESSION_DAYS * 24 * 60 * 60,
+        path='/',
+    )
+    return csrf_token
 
 
 def clear_session_cookies(response: Response) -> None:
@@ -91,6 +106,8 @@ def enforce_csrf(
     if not get_settings().csrf_enabled:
         return
     if request.method in {'GET', 'HEAD', 'OPTIONS'}:
+        return
+    if request.url.path == '/api/v1/auth/logout' and not csrf_cookie:
         return
     if not csrf_cookie or not csrf_header or csrf_cookie != csrf_header:
         raise HTTPException(status_code=403, detail='CSRF 校验失败')

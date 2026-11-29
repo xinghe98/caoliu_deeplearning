@@ -11,6 +11,32 @@ function getCookie(name: string): string | null {
   return match ? decodeURIComponent(match[1]) : null
 }
 
+function dispatchUnauthorized(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('auth:unauthorized'))
+  }
+}
+
+let csrfRefreshPromise: Promise<boolean> | null = null
+
+function refreshSessionCsrf(): Promise<boolean> {
+  if (csrfRefreshPromise) return csrfRefreshPromise
+  csrfRefreshPromise = (async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/v1/auth/session`, {
+        method: 'GET',
+        credentials: 'include',
+      })
+      return res.ok
+    } catch {
+      return false
+    } finally {
+      csrfRefreshPromise = null
+    }
+  })()
+  return csrfRefreshPromise
+}
+
 export class HttpError extends Error {
   status: number
   detail: string
@@ -38,23 +64,52 @@ export async function api<T>(
 ): Promise<T> {
   const headers = new Headers(options.headers || {})
   const method = (options.method || 'GET').toUpperCase()
+  const isAuthBootstrap =
+    path.startsWith('/api/v1/auth/login') ||
+    path.startsWith('/api/v1/auth/setup') ||
+    path.startsWith('/api/v1/auth/session')
+  const isMutation = method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS'
+
   if (options.json !== undefined) {
     headers.set('Content-Type', 'application/json')
   }
-  if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
-    const csrf = getCookie('preference_platform_csrf')
-    if (csrf) headers.set('X-CSRF-Token', csrf)
+  if (isMutation) {
+    let csrf = getCookie('preference_platform_csrf')
+    if (!csrf && !isAuthBootstrap) {
+      await refreshSessionCsrf()
+      csrf = getCookie('preference_platform_csrf')
+    }
+    if (csrf) {
+      headers.set('X-CSRF-Token', csrf)
+    }
   }
   if (options.idempotencyKey) {
     headers.set('Idempotency-Key', options.idempotencyKey)
   }
 
-  const response = await fetch(apiUrl(path), {
-    ...options,
-    headers,
-    credentials: 'include',
-    body: options.formData ?? (options.json !== undefined ? JSON.stringify(options.json) : options.body),
-  })
+  const body =
+    options.formData ?? (options.json !== undefined ? JSON.stringify(options.json) : options.body)
+  const isStreamBody =
+    typeof ReadableStream !== 'undefined' && options.body instanceof ReadableStream
+
+  const doFetch = () =>
+    fetch(apiUrl(path), {
+      ...options,
+      headers,
+      credentials: 'include',
+      body,
+    })
+
+  let response = await doFetch()
+
+  if (response.status === 403 && isMutation && !isAuthBootstrap && !isStreamBody) {
+    const refreshed = await refreshSessionCsrf()
+    const csrf = getCookie('preference_platform_csrf')
+    if (refreshed && csrf) {
+      headers.set('X-CSRF-Token', csrf)
+      response = await doFetch()
+    }
+  }
 
   if (response.status === 204) {
     return undefined as T
@@ -65,6 +120,9 @@ export async function api<T>(
   const payload = isJson ? await response.json() : await response.text()
 
   if (!response.ok) {
+    if (response.status === 401 && !isAuthBootstrap) {
+      dispatchUnauthorized()
+    }
     throw new HttpError(response.status, formatDetail(payload as ApiError, `请求失败 (${response.status})`))
   }
   return payload as T

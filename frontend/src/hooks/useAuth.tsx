@@ -41,6 +41,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void refresh()
   }, [refresh])
 
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      setUser(null)
+      setNeedsSetup(false)
+      setLoading(false)
+    }
+    window.addEventListener('auth:unauthorized', handleUnauthorized)
+    return () => window.removeEventListener('auth:unauthorized', handleUnauthorized)
+  }, [])
+
   const login = useCallback(async (username: string, password: string) => {
     const session = await authApi.login(username, password)
     setUser(session)

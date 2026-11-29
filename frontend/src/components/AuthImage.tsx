@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { AlertCircle, RotateCcw } from 'lucide-react'
 import { mediaUrl } from '../api/client'
 
@@ -10,11 +10,14 @@ type AuthImageProps = {
   imgClassName?: string
   /** 进入视口后再请求；内容库网格建议开启 */
   lazy?: boolean
+  aspectRatio?: string
+  style?: CSSProperties
 }
 
 const MAX_BLOB_CACHE = 200
 const blobCache = new Map<string, string>()
 const mountedCounts = new Map<string, number>()
+const inflightLoads = new Map<string, Promise<string>>()
 
 function cacheKey(contentId: string, mediaId: string) {
   return `${contentId}/${mediaId}`
@@ -63,6 +66,42 @@ function putCachedBlob(key: string, objectUrl: string): string {
   return objectUrl
 }
 
+function loadMediaBlobUrl(contentId: string, mediaId: string): Promise<string> {
+  const key = cacheKey(contentId, mediaId)
+  const cached = getCachedBlob(key)
+  if (cached) {
+    return Promise.resolve(cached)
+  }
+
+  const inflight = inflightLoads.get(key)
+  if (inflight) {
+    return inflight
+  }
+
+  const promise = (async () => {
+    const response = await fetch(mediaUrl(contentId, mediaId), { credentials: 'include' })
+    if (!response.ok) {
+      if (response.status === 401 && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('auth:unauthorized'))
+      }
+      const detail =
+        response.status === 401
+          ? '未登录或会话过期'
+          : response.status === 410
+            ? '原图已缺失'
+            : `加载失败 (${response.status})`
+      throw new Error(detail)
+    }
+    const blob = await response.blob()
+    return putCachedBlob(key, URL.createObjectURL(blob))
+  })().finally(() => {
+    inflightLoads.delete(key)
+  })
+
+  inflightLoads.set(key, promise)
+  return promise
+}
+
 export function AuthImage({
   contentId,
   mediaId,
@@ -70,6 +109,8 @@ export function AuthImage({
   className,
   imgClassName = 'h-full w-full object-cover',
   lazy = true,
+  aspectRatio,
+  style,
 }: AuthImageProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const activeKeyRef = useRef(cacheKey(contentId, mediaId))
@@ -165,19 +206,8 @@ export function AuthImage({
 
     const load = async () => {
       try {
-        const response = await fetch(mediaUrl(contentId, mediaId), { credentials: 'include' })
-        if (!response.ok) {
-          const detail =
-            response.status === 401
-              ? '未登录或会话过期'
-              : response.status === 410
-                ? '原图已缺失'
-                : `加载失败 (${response.status})`
-          throw new Error(detail)
-        }
-        const blob = await response.blob()
+        const objectUrl = await loadMediaBlobUrl(contentId, mediaId)
         if (cancelled) return
-        const objectUrl = putCachedBlob(key, URL.createObjectURL(blob))
         setSrc(objectUrl)
         setLoading(false)
       } catch (err) {
@@ -207,9 +237,12 @@ export function AuthImage({
     setRetryCount((count) => count + 1)
   }
 
+  const containerStyle = aspectRatio ? { aspectRatio, ...style } : style
+
   return (
     <div
       ref={containerRef}
+      style={containerStyle}
       className={['relative h-full w-full bg-slate-900/20', className].filter(Boolean).join(' ')}
     >
       {src ? (

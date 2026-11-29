@@ -50,10 +50,16 @@ body {
     radial-gradient(at 50% 65%, rgba(139, 92, 246, 0.15) 0px, transparent 50%),
     radial-gradient(at 85% 90%, rgba(59, 130, 246, 0.18) 0px, transparent 45%),
     radial-gradient(at 15% 85%, rgba(236, 72, 153, 0.12) 0px, transparent 40%);
-  background-attachment: fixed;
+  background-attachment: scroll;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   font-kerning: normal;
+}
+
+@media (min-width: 768px) {
+  body {
+    background-attachment: fixed;
+  }
 }
 
 button,
@@ -187,12 +193,14 @@ h1, h2, h3 { text-wrap: balance; }
     transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
     box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
-.quiet-button:not(:disabled):not([aria-disabled="true"]):hover {
-  background: #FFFFFF;
-  border-color: #5B4EFF;
-  color: #5B4EFF;
-  transform: translateY(-1.5px);
-  box-shadow: 0 6px 20px rgba(91, 78, 255, 0.15);
+@media (hover: hover) {
+  .quiet-button:not(:disabled):not([aria-disabled="true"]):hover {
+    background: #FFFFFF;
+    border-color: #5B4EFF;
+    color: #5B4EFF;
+    transform: translateY(-1.5px);
+    box-shadow: 0 6px 20px rgba(91, 78, 255, 0.15);
+  }
 }
 .quiet-button:not(:disabled):not([aria-disabled="true"]):active {
   transform: translateY(0);
@@ -221,10 +229,12 @@ h1, h2, h3 { text-wrap: balance; }
     box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1),
     opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
-.primary-button:not(:disabled):not([aria-disabled="true"]):hover {
-  background: linear-gradient(135deg, #7C6CF7 0%, #483AE7 100%);
-  transform: translateY(-2px);
-  box-shadow: 0 12px 28px rgba(91, 78, 255, 0.48);
+@media (hover: hover) {
+  .primary-button:not(:disabled):not([aria-disabled="true"]):hover {
+    background: linear-gradient(135deg, #7C6CF7 0%, #483AE7 100%);
+    transform: translateY(-2px);
+    box-shadow: 0 12px 28px rgba(91, 78, 255, 0.48);
+  }
 }
 .primary-button:not(:disabled):not([aria-disabled="true"]):active {
   transform: translateY(0) scale(0.99);
