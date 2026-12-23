@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Sparkles, RefreshCw, CheckCircle2, Layers } from 'lucide-react'
+import { RefreshCw, CheckCircle2, Layers, Cpu } from 'lucide-react'
 import { contentApi } from '../api/endpoints'
 import { HttpError } from '../api/client'
 import type { ContentRead } from '../api/types'
@@ -130,66 +130,58 @@ export function ReviewPage() {
   })
 
   const remaining = items.length
+  const activeModeHint = FEED_MODES.find((option) => option.value === mode)?.hint
 
   return (
-    <div className="mx-auto max-w-6xl pb-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:pb-12">
-      <div className="mb-3 sm:mb-6 flex flex-col gap-2.5 sm:gap-3.5 border-b border-white/60 pb-3 sm:pb-5">
-        <div className="flex items-center sm:items-end justify-between gap-2 sm:gap-4">
-          <div className="min-w-0">
-            <div className="eyebrow hidden sm:flex items-center gap-1.5 text-[#5B4EFF]">
-              <Sparkles size={13} className="text-[#5B4EFF]" />
-              DISCOVERY QUEUE
-            </div>
-            <div className="flex items-baseline gap-2 sm:block">
-              <h1 className="page-heading sm:mt-1 text-lg sm:text-3xl md:text-4xl font-extrabold tracking-tight text-slate-900">
-                <span className="sm:hidden">待筛选</span>
-                <span className="hidden sm:inline">待筛选推荐</span>
-              </h1>
-              <p className="sm:mt-1 text-xs sm:text-sm text-slate-500 sm:text-slate-600 font-medium truncate">
-                {feedQuery.isLoading ? (
-                  <>
-                    <span className="sm:hidden">同步中…</span>
-                    <span className="hidden sm:inline">正在同步推荐队列…</span>
-                  </>
-                ) : (
-                  <>
-                    <span className="hidden sm:inline">本批次</span>剩余{' '}
-                    <strong className="text-[#5B4EFF] font-extrabold tabular-nums">{remaining}</strong> 条
-                    <span className="hidden sm:inline"> · 匹配度仅供优先排序参考</span>
-                  </>
-                )}
-              </p>
-            </div>
+    <div className="mx-auto max-w-5xl pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] lg:pb-8">
+      <div className="mb-3 space-y-2.5 sm:mb-5 sm:space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-baseline gap-2.5">
+            <h1 className="shrink-0 text-lg font-semibold tracking-tight text-ink sm:text-2xl">
+              待筛选
+            </h1>
+            <p className="truncate text-xs text-muted">
+              {feedQuery.isLoading ? (
+                '正在同步推荐队列…'
+              ) : (
+                <>
+                  <span className="hidden sm:inline">本批次</span>剩余{' '}
+                  <strong className="font-mono font-semibold tabular-nums text-ink">{remaining}</strong> 条
+                </>
+              )}
+            </p>
           </div>
 
           {current ? (
-            <div className="shrink-0 flex items-center">
+            <div className="shrink-0">
               {(() => {
                 const threshold = current.decision_threshold ?? 0.5
                 const positive = isPositivePrediction(current)
-                const mobileScore =
+                const shortScore =
                   current.probability == null ? '待预测' : `${(current.probability * 100).toFixed(0)}%`
                 return (
                   <div
-                    className={`inline-flex items-center gap-1.5 sm:gap-2 rounded-full border backdrop-blur-2xl px-2.5 sm:px-5 py-1 sm:py-2.5 text-xs font-bold shadow-xs ${
-                      positive
-                        ? 'border-[#5B4EFF]/35 bg-[#EEECFF]/90 text-slate-900'
-                        : 'border-white/90 bg-white/80 text-slate-900'
+                    title={
+                      current.probability == null
+                        ? '等待后台模型打分'
+                        : `模型偏好度 ${scoreText(current)}，判定阈值 ${(threshold * 100).toFixed(1)}%，仅供优先排序参考`
+                    }
+                    className={`ui-badge border ${
+                      current.probability == null
+                        ? 'border-line bg-surface text-muted'
+                        : positive
+                          ? 'border-model/35 bg-model/12 text-model'
+                          : 'border-line bg-surface text-muted'
                     }`}
                   >
-                    <span
-                      className={`status-dot ${
-                        current.probability == null ? 'bg-slate-400' : positive ? 'bg-[#5B4EFF]' : 'bg-amber-500'
-                      }`}
-                    />
-                    <span className={`sm:hidden font-extrabold tabular-nums ${positive ? 'text-[#5B4EFF]' : 'text-slate-700'}`}>
-                      {mobileScore}
+                    <Cpu size={12} className="shrink-0" />
+                    <span className="sm:hidden">
+                      模型 <span className="font-mono font-semibold tabular-nums">{shortScore}</span>
                     </span>
-                    <span className="hidden sm:inline text-slate-500">模型偏好度：</span>
-                    <span className={`hidden sm:inline font-extrabold sm:text-sm ${positive ? 'text-[#5B4EFF]' : 'text-slate-900'}`}>
-                      {current.probability == null
-                        ? '待计算'
-                        : `${scoreText(current)}（阈值 ${(threshold * 100).toFixed(1)}%）`}
+                    <span className="hidden sm:inline">
+                      模型偏好{' '}
+                      <span className="font-mono font-semibold tabular-nums">{scoreText(current)}</span>
+                      <span className="ml-1 text-subtle">· 阈值 {(threshold * 100).toFixed(1)}%</span>
                     </span>
                   </div>
                 )
@@ -198,61 +190,70 @@ export function ReviewPage() {
           ) : null}
         </div>
 
-        <div
-          role="group"
-          aria-label="推荐队列排序模式"
-          className="flex w-fit max-w-full gap-1 sm:gap-1.5 rounded-full border border-white/90 bg-white/70 backdrop-blur-2xl p-1 sm:p-1.5 shadow-xs overflow-x-auto scrollbar-none"
-        >
-          {FEED_MODES.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              aria-pressed={mode === option.value}
-              title={option.hint}
-              onClick={() => handleModeChange(option.value)}
-              className={[
-                'shrink-0 min-h-8 sm:min-h-9 rounded-full px-2.5 sm:px-3.5 py-1 text-xs font-bold transition-all duration-200 cursor-pointer',
-                mode === option.value
-                  ? 'bg-[#5B4EFF] text-white shadow-[0_4px_14px_rgba(91,78,255,0.38)]'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/85',
-              ].join(' ')}
-            >
-              {option.label}
-            </button>
-          ))}
+        <div>
+          <div
+            role="group"
+            aria-label="推荐队列排序模式"
+            className="-mx-3 flex max-w-[calc(100%+1.5rem)] gap-1.5 overflow-x-auto px-3 pb-0.5 scrollbar-none sm:mx-0 sm:max-w-full sm:px-0"
+          >
+            {FEED_MODES.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={mode === option.value}
+                title={option.hint}
+                onClick={() => handleModeChange(option.value)}
+                className={[
+                  'min-h-11 shrink-0 cursor-pointer rounded-lg border px-3 text-xs font-medium transition-colors duration-150 sm:min-h-10',
+                  mode === option.value
+                    ? 'border-accent bg-accent font-semibold text-accent-ink'
+                    : 'border-line bg-surface text-muted hover:border-line-strong hover:text-ink',
+                ].join(' ')}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+          {activeModeHint ? (
+            <p className="mt-1.5 text-[11px] leading-relaxed text-subtle">{activeModeHint}</p>
+          ) : null}
         </div>
       </div>
 
       {feedQuery.isLoading ? (
         <Skeleton />
       ) : feedQuery.isError ? (
-        <div role="alert" className="mx-auto max-w-xl rounded-3xl border border-rose-200 bg-rose-500/10 p-6 sm:p-8 text-rose-700 shadow-2xl backdrop-blur-2xl">
-          <h2 className="page-heading text-lg sm:text-xl font-bold">无法载入待筛选内容</h2>
-          <p className="mt-2 text-xs sm:text-sm opacity-90">{feedQuery.error instanceof HttpError ? feedQuery.error.detail : '请检查网络或后端服务连接后再试。'}</p>
-          <button type="button" className="quiet-button mt-5 rounded-full px-5" onClick={() => reloadFeed()}>重新尝试</button>
+        <div
+          role="alert"
+          className="ui-panel mx-auto max-w-xl space-y-3 border-danger/40 p-5 sm:p-6"
+        >
+          <h2 className="text-base font-semibold text-ink">无法载入待筛选内容</h2>
+          <p className="text-xs leading-relaxed text-muted sm:text-sm">
+            {feedQuery.error instanceof HttpError ? feedQuery.error.detail : '请检查网络或后端服务连接后再试。'}
+          </p>
+          <button type="button" className="ui-btn-primary" onClick={() => reloadFeed()}>
+            重新尝试
+          </button>
         </div>
       ) : !current ? (
-        <div className="mx-auto max-w-xl py-14 sm:py-20 text-center">
-          <div className="mx-auto grid h-16 w-16 sm:h-20 sm:w-20 place-items-center rounded-full bg-[#5B4EFF]/15 text-[#5B4EFF] border border-[#5B4EFF]/30 shadow-xl backdrop-blur-xl">
-            <CheckCircle2 size={34} />
+        <div className="ui-panel mx-auto max-w-xl p-6 text-center sm:p-10">
+          <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-jade/15 text-jade">
+            <CheckCircle2 size={26} />
           </div>
-          <h2 className="page-heading mt-5 sm:mt-6 text-2xl sm:text-3xl font-extrabold text-slate-900">当前队列批次已完成</h2>
-          <p className="mx-auto mt-2.5 sm:mt-3 max-w-md text-xs sm:text-sm text-slate-600 font-medium leading-relaxed">
+          <h2 className="mt-4 text-lg font-semibold text-ink sm:text-xl">当前队列批次已完成</h2>
+          <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-muted sm:text-sm">
             当前模式下暂无待标注记录。您可以刷新重新抓取新偏好推荐、切换上方探索模式，或前往内容库检索更多历史资源。
           </p>
-          <div className="mt-6 sm:mt-8 flex flex-wrap items-center justify-center gap-3">
+          <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:justify-center">
             <button
               type="button"
-              className="primary-button inline-flex items-center gap-2 px-5 sm:px-6 py-2.5 sm:py-3 rounded-full text-xs sm:text-sm font-bold"
+              className="ui-btn-primary"
               onClick={() => reloadFeed()}
             >
-              <RefreshCw size={16} /> 刷新待办队列
+              <RefreshCw size={15} /> 刷新待办队列
             </button>
-            <Link
-              to="/library"
-              className="quiet-button inline-flex items-center gap-2 px-5 sm:px-6 py-2.5 sm:py-3 rounded-full text-xs sm:text-sm font-bold"
-            >
-              <Layers size={16} /> 前往内容库浏览
+            <Link to="/library" className="ui-btn-secondary">
+              <Layers size={15} /> 前往内容库浏览
             </Link>
           </div>
         </div>
@@ -281,12 +282,13 @@ export function ReviewPage() {
 
 function Skeleton() {
   return (
-    <div className="animate-pulse space-y-6" aria-label="正在加载推荐队列">
-      <div className="h-[52svh] sm:h-[62vh] rounded-2xl sm:rounded-3xl md:rounded-[2.25rem] bg-white/60" />
-      <div className="h-28 rounded-3xl bg-white/60" />
+    <div className="ui-panel animate-pulse overflow-hidden" aria-label="正在加载推荐队列">
+      <div className="h-[50svh] max-h-[28rem] bg-elevated/60" />
+      <div className="space-y-3 p-4 sm:p-6">
+        <div className="h-5 w-3/4 rounded bg-elevated" />
+        <div className="h-3.5 w-1/2 rounded bg-elevated" />
+        <div className="h-24 w-full rounded-xl bg-elevated" />
+      </div>
     </div>
   )
 }
-
-
-

@@ -1,17 +1,20 @@
 import { useState } from 'react'
 import {
+  AlertCircle,
   AlertTriangle,
   CheckCircle2,
+  ChevronRight,
   Clock,
   Copy,
   Download,
   ExternalLink,
   Globe,
+  Loader2,
   Magnet,
   PauseCircle,
 } from 'lucide-react'
-import type { ContentRead, DownloadSummaryRead } from '../../api/types'
-import { clampProgress, XunleiPushPanel } from './XunleiPushPanel'
+import type { ContentRead, DownloadPhase, DownloadSummaryRead } from '../../api/types'
+import { clampProgress, formatBytes, XunleiPushPanel } from './XunleiPushPanel'
 
 type MagnetActionsProps = {
   item: ContentRead
@@ -23,54 +26,96 @@ type MagnetActionsProps = {
   onCloseXunlei?: () => void
 }
 
-function downloadStatusMeta(download: DownloadSummaryRead) {
-  const pct = clampProgress(download.progress)
-  if (download.phase === 'complete') {
-    return {
-      badgeText: '已完成',
-      badgeClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40',
-      buttonLabel: '已下载',
-      isComplete: true,
-    }
+type DownloadStatusMeta = {
+  /** Short fixed label for the status badge (never contains percentages). */
+  badgeText: string
+  /** Fixed-width action button label (always 3-4 CJK chars, never digits). */
+  actionLabel: string
+  badgeClass: string
+  barClass: string
+  icon: typeof Clock
+  spinIcon?: boolean
+  isComplete: boolean
+  showProgress: boolean
+}
+
+function downloadStatusMeta(download: DownloadSummaryRead): DownloadStatusMeta {
+  switch (download.phase) {
+    case 'complete':
+      return {
+        badgeText: '已完成',
+        actionLabel: '已下载',
+        badgeClass: 'bg-jade/15 text-jade',
+        barClass: 'bg-jade',
+        icon: CheckCircle2,
+        isComplete: true,
+        showProgress: false,
+      }
+    case 'running':
+      return {
+        badgeText: '下载中',
+        actionLabel: '查看进度',
+        badgeClass: 'bg-accent/15 text-accent',
+        barClass: 'bg-accent',
+        icon: Loader2,
+        spinIcon: true,
+        isComplete: false,
+        showProgress: true,
+      }
+    case 'pending':
+      return {
+        badgeText: '排队中',
+        actionLabel: '查看进度',
+        badgeClass: 'bg-warn/15 text-warn',
+        barClass: 'bg-warn',
+        icon: Clock,
+        isComplete: false,
+        showProgress: true,
+      }
+    case 'paused':
+      return {
+        badgeText: '已暂停',
+        actionLabel: '查看进度',
+        badgeClass: 'bg-elevated text-muted',
+        barClass: 'bg-warn',
+        icon: PauseCircle,
+        isComplete: false,
+        showProgress: true,
+      }
+    case 'error':
+      return {
+        badgeText: '下载异常',
+        actionLabel: '重新推送',
+        badgeClass: 'bg-danger/15 text-danger',
+        barClass: 'bg-danger',
+        icon: AlertTriangle,
+        isComplete: false,
+        showProgress: false,
+      }
+    default:
+      return {
+        badgeText: '任务缺失',
+        actionLabel: '重新推送',
+        badgeClass: 'bg-elevated text-muted',
+        barClass: 'bg-elevated',
+        icon: AlertCircle,
+        isComplete: false,
+        showProgress: false,
+      }
   }
-  if (download.phase === 'running') {
-    return {
-      badgeText: `下载中 ${pct}%`,
-      badgeClass: 'bg-[#5B4EFF]/25 text-indigo-200 border-[#5B4EFF]/50',
-      buttonLabel: `下载中 ${pct}%`,
-      isComplete: false,
-    }
+}
+
+function downloadMetaLine(download: DownloadSummaryRead, isRenamed: boolean, firstRenamedName?: string): string {
+  const phase: DownloadPhase = download.phase
+  if (phase === 'running') {
+    return download.speed_bytes > 0 ? `${formatBytes(download.speed_bytes)}/s` : '迅雷后台下载中'
   }
-  if (download.phase === 'pending') {
-    return {
-      badgeText: '排队中',
-      badgeClass: 'bg-amber-500/20 text-amber-200 border-amber-400/35',
-      buttonLabel: '排队中',
-      isComplete: false,
-    }
-  }
-  if (download.phase === 'paused') {
-    return {
-      badgeText: pct > 0 ? `已暂停 ${pct}%` : '已暂停',
-      badgeClass: 'bg-slate-500/25 text-slate-200 border-slate-400/35',
-      buttonLabel: '已暂停',
-      isComplete: false,
-    }
-  }
-  if (download.phase === 'error') {
-    return {
-      badgeText: '下载异常',
-      badgeClass: 'bg-rose-500/20 text-rose-300 border-rose-400/40',
-      buttonLabel: '重推迅雷',
-      isComplete: false,
-    }
-  }
-  return {
-    badgeText: '任务缺失',
-    badgeClass: 'bg-slate-500/25 text-slate-300 border-slate-400/35',
-    buttonLabel: '重推迅雷',
-    isComplete: false,
-  }
+  if (phase === 'pending') return '排队等待迅雷调度'
+  if (phase === 'paused') return '任务已暂停，点击可查看或重新推送'
+  if (phase === 'error') return download.error_message || '上次下载异常，点击可重新推送'
+  if (phase === 'missing') return '未找到关联的迅雷任务，可重新推送'
+  if (isRenamed && firstRenamedName) return `视频文件：${firstRenamedName}`
+  return '已保存到 NAS，点击可管理视频文件名'
 }
 
 export function MagnetActions({
@@ -122,69 +167,83 @@ export function MagnetActions({
   const displayTitle = isRenamed
     ? renamedFiles[0].new_name
     : download?.archive_name || item.title_clean || '默认归档'
+  const StatusIcon = statusMeta?.icon
+  const showPct = Boolean(download && (download.phase === 'running' || download.phase === 'paused'))
 
   return (
-    <div className="mt-3.5 sm:mt-5 dark-card p-3 sm:p-4 transition-all duration-200">
-      <div className="hidden sm:flex items-center gap-2.5 rounded-xl border border-white/10 bg-black/35 px-3 py-2 mb-3">
-        <Magnet size={13} className="shrink-0 text-[#7C6CF7]" />
+    <section aria-label="磁力与下载" className="mt-5 border-t border-line pt-4 sm:mt-6 sm:pt-5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-medium text-muted">磁力与下载</span>
+        {!hasMagnet ? <span className="text-[11px] text-subtle">无磁力链接</span> : null}
+      </div>
+
+      <div className="mt-2 flex min-w-0 items-center gap-2 rounded-lg border border-line bg-canvas px-2.5 py-2">
+        <Magnet size={13} className="shrink-0 text-subtle" />
         <code
-          className={`min-w-0 flex-1 truncate font-mono text-xs font-medium ${
-            hasMagnet ? 'select-all text-indigo-200/90' : 'text-slate-500'
+          className={`min-w-0 flex-1 truncate font-mono text-[11px] ${
+            hasMagnet ? 'text-muted select-all' : 'text-subtle'
           }`}
+          title={hasMagnet ? item.magnet_uri : undefined}
         >
           {hasMagnet ? item.magnet_uri : '当前内容暂无磁力链接'}
         </code>
       </div>
 
-      {download && statusMeta ? (
+      {download && statusMeta && StatusIcon ? (
         <button
           type="button"
           disabled={!hasMagnet}
           onClick={handleOpenModal}
-          className="mb-2.5 w-full rounded-xl border border-white/10 bg-white/[0.06] px-2.5 py-2 text-left transition-colors hover:bg-white/[0.11] cursor-pointer disabled:cursor-default"
+          aria-haspopup="dialog"
+          aria-label={`迅雷下载状态：${statusMeta.badgeText}，查看详情与管理`}
+          className="mt-2.5 block min-h-11 w-full min-w-0 cursor-pointer overflow-hidden rounded-xl border border-line bg-canvas p-3 text-left transition-colors duration-150 hover:border-line-strong disabled:cursor-default"
         >
-          <div className="flex items-center gap-2 min-w-0">
-            <span
-              className={`shrink-0 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[0.68rem] font-bold tabular-nums ${statusMeta.badgeClass}`}
-            >
-              {download.phase === 'complete' ? (
-                <CheckCircle2 size={11} className="shrink-0" />
-              ) : download.phase === 'error' ? (
-                <AlertTriangle size={11} className="shrink-0" />
-              ) : download.phase === 'paused' ? (
-                <PauseCircle size={11} className="shrink-0" />
-              ) : (
-                <Clock size={11} className="shrink-0" />
-              )}
+          <div className="flex min-w-0 items-center gap-2">
+            <span className={`ui-badge shrink-0 ${statusMeta.badgeClass}`}>
+              <StatusIcon
+                size={11}
+                className={`shrink-0 ${statusMeta.spinIcon ? 'animate-spin' : ''}`}
+              />
               {statusMeta.badgeText}
             </span>
 
-            <span className="min-w-0 flex-1 truncate text-xs font-semibold text-slate-200">
+            <span className="min-w-0 flex-1 truncate text-xs text-muted" title={displayTitle}>
               {displayTitle}
             </span>
 
-            {download.phase === 'complete' && !isRenamed ? (
-              <span className="shrink-0 text-[0.68rem] font-bold text-emerald-300">
-                点此改名
+            {showPct ? (
+              <span
+                className="shrink-0 font-mono text-xs font-semibold tabular-nums text-ink"
+                aria-label={`进度 ${pct}%`}
+              >
+                <span className="inline-block w-[3ch] text-right">{pct}</span>%
               </span>
-            ) : null}
+            ) : (
+              <ChevronRight size={15} className="shrink-0 text-subtle" aria-hidden="true" />
+            )}
           </div>
 
-          {download.phase === 'running' ? (
-            <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/10">
+          {statusMeta.showProgress ? (
+            <div className="ui-progress mt-2.5">
               <div
-                className="h-full rounded-full bg-[#5B4EFF] transition-all duration-300"
-                style={{ width: `${pct}%` }}
+                className={`ui-progress-fill ${statusMeta.barClass}`}
+                style={{ transform: `scaleX(${pct / 100})` }}
               />
             </div>
           ) : null}
+
+          <div className="mt-2 flex min-w-0 items-center text-[11px] text-subtle">
+            <span className="min-w-0 truncate" title={downloadMetaLine(download, isRenamed, renamedFiles[0]?.new_name)}>
+              {downloadMetaLine(download, isRenamed, renamedFiles[0]?.new_name)}
+            </span>
+          </div>
         </button>
       ) : null}
 
       <div
-        className={`grid ${
-          hasSourceUrl ? 'grid-cols-2' : 'grid-cols-3'
-        } sm:flex sm:flex-nowrap items-center gap-1.5 sm:gap-2`}
+        className={`mt-2.5 grid grid-cols-2 gap-2 ${
+          hasSourceUrl ? 'sm:grid-cols-4' : 'sm:grid-cols-3'
+        }`}
       >
         <button
           type="button"
@@ -192,40 +251,37 @@ export function MagnetActions({
           aria-haspopup="dialog"
           aria-expanded={isOpen}
           onClick={handleToggle}
-          className={`min-h-10 sm:min-h-11 inline-flex sm:flex-[1.25] items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 text-[0.72rem] sm:text-xs font-bold rounded-full whitespace-nowrap transition-all duration-200 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 tabular-nums ${
-            statusMeta?.isComplete
-              ? 'border border-emerald-400/45 bg-emerald-600/85 text-white hover:bg-emerald-500'
-              : 'primary-button !min-h-10 sm:!min-h-11 !px-3 sm:!px-3.5 !py-2'
+          className={`ui-btn-primary w-full min-w-0 overflow-hidden px-3 text-xs ${
+            statusMeta?.isComplete ? 'border-jade bg-jade hover:border-jade hover:bg-jade' : ''
           }`}
         >
-          <Download size={13} className="shrink-0" />
-          <span>
-            {statusMeta ? statusMeta.buttonLabel : '推送迅雷'}
-            <span className="hidden md:inline"> (D)</span>
+          <Download size={15} className="shrink-0" />
+          <span className="truncate">
+            {statusMeta ? statusMeta.actionLabel : '推送迅雷'}
+            <span className="hidden xl:inline"> (D)</span>
           </span>
         </button>
 
         <button
           type="button"
           disabled={!hasMagnet}
-          className="inline-flex min-h-10 sm:min-h-11 sm:flex-1 items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 text-[0.72rem] sm:text-xs font-bold border border-white/20 bg-white/10 text-white hover:bg-white hover:text-slate-900 rounded-full whitespace-nowrap transition-all duration-200 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+          className="ui-btn-secondary w-full min-w-0 overflow-hidden px-3 text-xs"
           onClick={onCopy}
         >
-          <Copy size={13} className="shrink-0" />
-          <span>
-            复制磁力<span className="hidden md:inline"> (M)</span>
+          <Copy size={15} className="shrink-0" />
+          <span className="truncate">
+            复制磁力<span className="hidden xl:inline"> (M)</span>
           </span>
         </button>
 
         <button
           type="button"
           disabled={!hasMagnet}
-          className="inline-flex min-h-10 sm:min-h-11 sm:flex-1 items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 text-[0.72rem] sm:text-xs font-bold border border-[#5B4EFF]/50 bg-[#5B4EFF]/20 text-indigo-200 hover:bg-[#5B4EFF] hover:text-white rounded-full whitespace-nowrap transition-all duration-200 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+          className="ui-btn-secondary w-full min-w-0 overflow-hidden px-3 text-xs"
           onClick={onOpen}
         >
-          <ExternalLink size={13} className="shrink-0" />
-          <span className="sm:hidden">打开</span>
-          <span className="hidden sm:inline">本机打开</span>
+          <ExternalLink size={15} className="shrink-0" />
+          <span className="truncate">本机打开</span>
         </button>
 
         {hasSourceUrl ? (
@@ -239,16 +295,15 @@ export function MagnetActions({
                 onOpenSource()
               }
             }}
-            className="inline-flex min-h-10 sm:min-h-11 sm:flex-1 items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 text-[0.72rem] sm:text-xs font-bold border border-white/20 bg-white/10 text-slate-200 hover:bg-white hover:text-slate-900 rounded-full whitespace-nowrap transition-all duration-200 cursor-pointer"
+            className="ui-btn-secondary w-full min-w-0 overflow-hidden px-3 text-xs"
           >
-            <Globe size={13} className="shrink-0" />
-            <span className="sm:hidden">源站</span>
-            <span className="hidden sm:inline">打开源站</span>
+            <Globe size={15} className="shrink-0" />
+            <span className="truncate">打开源站</span>
           </a>
         ) : null}
       </div>
 
       {isOpen ? <XunleiPushPanel key={item.id} item={item} onClose={handleClose} /> : null}
-    </div>
+    </section>
   )
 }

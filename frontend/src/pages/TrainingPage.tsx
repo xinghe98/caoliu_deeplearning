@@ -2,7 +2,6 @@ import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Sparkles,
   Upload,
   Download,
   Package,
@@ -23,23 +22,23 @@ import { useToast } from '../components/Toast'
 const SNAPSHOT_STATUS_META: Record<string, { label: string; className: string }> = {
   ready: {
     label: '已就绪',
-    className: 'bg-emerald-500/12 text-emerald-700 border border-emerald-200/80',
+    className: 'bg-jade/12 text-jade',
   },
   building: {
     label: '打包中',
-    className: 'bg-amber-500/15 text-amber-800 border border-amber-300/70',
+    className: 'bg-warn/12 text-warn',
   },
   running: {
     label: '打包中',
-    className: 'bg-amber-500/15 text-amber-800 border border-amber-300/70',
+    className: 'bg-warn/12 text-warn',
   },
   pending: {
     label: '打包中',
-    className: 'bg-amber-500/15 text-amber-800 border border-amber-300/70',
+    className: 'bg-warn/12 text-warn',
   },
   failed: {
     label: '失败',
-    className: 'bg-rose-500/15 text-rose-700 border border-rose-200',
+    className: 'bg-danger/12 text-danger',
   },
 }
 
@@ -157,7 +156,9 @@ export function TrainingPage() {
   }
 
   const s = status.data
-  const progress = s ? Math.min(100, Math.round((s.labels_since_last_snapshot / Math.max(s.threshold, 1)) * 100)) : 0
+  const progress = s
+    ? Math.max(0, Math.min(100, Math.round((s.labels_since_last_snapshot / Math.max(s.threshold, 1)) * 100)))
+    : 0
   const hasLoadError = status.isError || snapshots.isError
   const errorDetail =
     status.error instanceof HttpError
@@ -165,16 +166,13 @@ export function TrainingPage() {
       : snapshots.error instanceof HttpError
         ? snapshots.error.detail
         : '训练状态或快照列表加载失败，请检查服务连接后重试。'
+  const snapshotList = snapshots.data ?? []
 
   return (
-    <div className="space-y-8 pb-16">
-      <div className="border-b border-white/60 pb-5">
-        <div className="eyebrow flex items-center gap-1.5 text-[#5B4EFF]">
-          <Sparkles size={13} className="text-[#5B4EFF]" />
-          TRAINING LIFECYCLE
-        </div>
-        <h1 className="page-heading mt-1 text-3xl md:text-4xl font-extrabold text-slate-900">训练生命周期管理</h1>
-        <p className="mt-1.5 text-sm text-slate-600 font-medium">
+    <div className="space-y-6 pb-8 sm:space-y-8">
+      <div className="border-b border-line pb-5">
+        <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-ink">训练生命周期管理</h1>
+        <p className="mt-1 text-xs sm:text-sm text-muted">
           v3 快照构建导出（自动过滤损坏图片）、多源数据集离线训练与校准候选包上传导入
         </p>
       </div>
@@ -182,11 +180,11 @@ export function TrainingPage() {
       {hasLoadError ? (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-rose-200 bg-rose-500/10 p-5 text-xs font-bold text-rose-700"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger/40 bg-danger/10 p-4 text-xs text-danger"
         >
-          <div className="flex items-center gap-2.5">
-            <AlertTriangle size={18} className="shrink-0 text-rose-600" />
-            <span>{errorDetail}</span>
+          <div className="flex min-w-0 items-center gap-2.5">
+            <AlertTriangle size={16} className="shrink-0" />
+            <span className="min-w-0 break-words">{errorDetail}</span>
           </div>
           <button
             type="button"
@@ -194,7 +192,7 @@ export function TrainingPage() {
               if (status.isError) void status.refetch()
               if (snapshots.isError) void snapshots.refetch()
             }}
-            className="quiet-button min-h-11 inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold"
+            className="ui-btn-secondary w-full shrink-0 sm:w-auto"
           >
             <RefreshCw size={14} className={status.isFetching || snapshots.isFetching ? 'animate-spin' : ''} />
             重试加载
@@ -202,34 +200,34 @@ export function TrainingPage() {
         </div>
       ) : null}
 
-      {/* Grid comparing dark contrast card vs glass card matching reference design */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <section className="dark-card p-6 md:p-8 space-y-5 md:col-span-2 flex flex-col justify-between">
-          <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-3">
+        <section className="ui-panel min-w-0 p-4 sm:p-6 lg:col-span-2 flex flex-col justify-between space-y-5">
+          <div className="space-y-4">
             <div>
-              <div className="text-xs font-bold text-indigo-300 uppercase tracking-widest">标注增量数据进度</div>
+              <div className="text-xs font-medium text-muted">标注增量数据进度</div>
               {status.isLoading ? (
-                <div className="mt-3 h-10 w-44 rounded-2xl bg-white/10 animate-pulse" />
+                <div className="mt-2 h-9 w-44 rounded-lg bg-elevated animate-pulse" />
               ) : (
-                <div className="mt-2 text-4xl font-extrabold text-white tracking-tight tabular-nums">
+                <div className="mt-2 font-mono text-2xl sm:text-3xl font-semibold tabular-nums text-ink">
                   {s ? `${s.labels_since_last_snapshot}` : '—'}
-                  <span className="text-base font-semibold text-slate-400"> / {s ? s.threshold : '—'} 样本</span>
+                  <span className="font-sans text-sm font-normal text-muted"> / {s ? s.threshold : '—'} 样本</span>
                 </div>
               )}
             </div>
-            <div className="flex flex-col sm:items-end gap-2.5">
-              <label className="inline-flex min-h-9 items-center gap-2 cursor-pointer select-none text-xs font-semibold text-slate-300 hover:text-white transition-colors">
+
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <label className="inline-flex min-h-11 cursor-pointer select-none items-center gap-2 text-xs text-muted transition-colors hover:text-ink">
                 <input
                   type="checkbox"
                   checked={includeExternal}
                   onChange={(e) => setIncludeExternal(e.target.checked)}
-                  className="h-4 w-4 rounded border-white/30 accent-[#5B4EFF] cursor-pointer"
+                  className="h-4 w-4 rounded cursor-pointer"
                 />
                 包含外部评估集 (external_test)
               </label>
               <button
                 type="button"
-                className="primary-button min-h-11 text-xs font-bold inline-flex items-center gap-2 rounded-full px-5 py-2.5 disabled:opacity-50"
+                className="ui-btn-primary w-full sm:w-auto"
                 disabled={createSnapshot.isPending}
                 onClick={() => createSnapshot.mutate({ include_external: includeExternal })}
               >
@@ -240,46 +238,54 @@ export function TrainingPage() {
           </div>
 
           <div className="space-y-3">
-            <div className="h-3 overflow-hidden rounded-full bg-black/40 border border-white/10">
+            <div className="ui-progress">
               <div
-                className="h-full bg-gradient-to-r from-[#6C5CE7] to-[#5B4EFF] transition-all duration-500 rounded-full shadow-[0_0_15px_rgba(91,78,255,0.6)]"
-                style={{ width: `${progress}%` }}
+                className="ui-progress-fill scale-x-0"
+                style={{ transform: `scaleX(${progress / 100})` }}
               />
             </div>
 
             {s?.ready_for_snapshot ? (
-              <div className="flex items-center gap-2 rounded-2xl bg-[#5B4EFF]/20 p-3.5 text-xs font-bold text-indigo-200 border border-[#5B4EFF]/40 backdrop-blur-md">
-                <CheckCircle2 size={16} className="text-[#5B4EFF]" /> 已达到生成阈值，可以手动生成快照或等待定时自动导出。
+              <div className="flex items-center gap-2 rounded-lg bg-jade/10 p-3 text-xs font-medium text-jade">
+                <CheckCircle2 size={15} className="shrink-0" />
+                <span>已达到生成阈值，可以手动生成快照或等待定时自动导出。</span>
               </div>
             ) : null}
 
-            <div className="rounded-2xl bg-white/6 border border-white/10 p-4 space-y-2 text-[0.72rem] text-slate-300">
-              <div className="flex items-center gap-1.5 font-extrabold text-indigo-300">
-                <Terminal size={13} /> GPU 离线 v3 训练与打包工作流
+            <div className="min-w-0 rounded-xl border border-line bg-canvas p-3.5 space-y-2">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-ink">
+                <Terminal size={14} className="shrink-0 text-subtle" />
+                <span>GPU 离线 v3 训练与打包工作流</span>
               </div>
-              <div className="space-y-1 font-mono text-[0.68rem] text-slate-300 overflow-x-auto">
-                <div>1. 合并历史包(可选): python merge_datasets.py --extra-dirs ./snapshots --output ./merged_dataset --zip ./merged_dataset.zip --overwrite</div>
-                <div>2. 冻结主干校准训练: python train.py --package snapshot.zip --output-dir ./outputs/run1 --run-id run1</div>
-                <div>3. 封装候选回传包: python pack_candidate.py --source-dir ./outputs/run1 --output candidate_run1.zip --run-id run1</div>
+              <div className="min-w-0 space-y-1.5 font-mono text-[11px] leading-relaxed text-muted">
+                <div className="overflow-x-auto whitespace-pre pb-1">
+                  1. 合并历史包(可选): python merge_datasets.py --extra-dirs ./snapshots --output ./merged_dataset --zip ./merged_dataset.zip --overwrite
+                </div>
+                <div className="overflow-x-auto whitespace-pre pb-1">
+                  2. 冻结主干校准训练: python train.py --package snapshot.zip --output-dir ./outputs/run1 --run-id run1
+                </div>
+                <div className="overflow-x-auto whitespace-pre pb-1">
+                  3. 封装候选回传包: python pack_candidate.py --source-dir ./outputs/run1 --output candidate_run1.zip --run-id run1
+                </div>
               </div>
             </div>
           </div>
         </section>
 
-        <section className="glass-card p-6 md:p-8 space-y-4 flex flex-col justify-between">
+        <section className="ui-panel min-w-0 p-4 sm:p-6 flex flex-col justify-between space-y-4">
           <div>
-            <h2 className="text-base font-extrabold text-slate-900">导入 GPU 候选模型包</h2>
-            <p className="mt-1 text-xs text-slate-600 font-medium leading-relaxed">
-              支持拖拽或选择 <code className="font-mono text-slate-800">candidate_*.zip</code>（含{' '}
-              <code className="font-mono text-slate-800">best_model.pth</code> v3 +{' '}
-              <code className="font-mono text-slate-800">evaluation_report.json</code> + 可选筛噪诊断 CSV）
+            <h2 className="text-base font-semibold text-ink">导入 GPU 候选模型包</h2>
+            <p className="mt-1.5 text-xs leading-relaxed text-muted">
+              支持拖拽或选择 <code className="font-mono text-ink">candidate_*.zip</code>（含{' '}
+              <code className="font-mono text-ink">best_model.pth</code> v3 +{' '}
+              <code className="font-mono text-ink">evaluation_report.json</code> + 可选筛噪诊断 CSV）
             </p>
           </div>
 
           <div className="space-y-3 pt-1">
             <input
               aria-label="自定义候选模型版本号（选填）"
-              className="min-h-11 w-full rounded-2xl border border-white/90 bg-white/80 px-4 text-xs font-semibold text-slate-900 outline-none focus:border-[#5B4EFF] focus:bg-white shadow-xs"
+              className="ui-input"
               placeholder="自定义版本号 (选填，默认读取包内 manifest)"
               value={version}
               onChange={(e) => setVersion(e.target.value)}
@@ -322,222 +328,236 @@ export function TrainingPage() {
                   fileRef.current?.click()
                 }
               }}
-              className={`rounded-3xl border-2 border-dashed p-5 text-center transition-all focus-visible:outline-2 focus-visible:outline-[#5B4EFF] focus-visible:outline-offset-3 ${
+              className={`rounded-xl border border-dashed p-5 text-center transition-colors duration-150 ${
                 isDraggingZip
-                  ? 'border-[#5B4EFF] bg-[#5B4EFF]/10'
-                  : 'border-slate-300/80 bg-white/60 hover:border-[#5B4EFF]/60 hover:bg-white/85'
-              } ${importCandidate.isPending ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
+                  ? 'border-accent bg-accent/10'
+                  : 'border-line-strong bg-canvas hover:border-accent/60'
+              } ${importCandidate.isPending ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
             >
-              <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-full bg-[#5B4EFF]/12 text-[#5B4EFF]">
+              <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-lg bg-accent/12 text-accent">
                 <Upload size={16} />
               </div>
-              <p className="mt-2 text-xs font-extrabold text-slate-900">
+              <p className="mt-2.5 text-xs font-medium text-ink">
                 {importCandidate.isPending ? '候选包上传与校验中...' : '拖拽 .zip 到此处，或点击上传'}
               </p>
-              <p className="mt-0.5 text-[0.68rem] font-medium text-slate-500">支持同名文件重复覆盖重传</p>
+              <p className="mt-1 text-[11px] text-subtle">支持同名文件重复覆盖重传</p>
             </div>
           </div>
         </section>
       </div>
 
       {importedModel ? (
-        <section className="glass-card p-6 md:p-7 border-[#5B4EFF]/35 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#5B4EFF] text-white shadow-xs">
+        <section className="ui-panel border-accent/40 p-4 sm:p-6 space-y-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-start gap-3">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent/12 text-accent">
                 <CheckCircle2 size={16} />
               </div>
-              <div>
-                <div className="text-xs font-bold text-[#5B4EFF]">最新导入候选模型</div>
-                <h2 className="text-lg font-extrabold text-slate-900">
-                  {importedModel.version}
+              <div className="min-w-0">
+                <div className="text-xs font-medium text-accent">最新导入候选模型</div>
+                <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                  <h2 className="break-all text-lg font-semibold text-ink">{importedModel.version}</h2>
                   {importedModel.format_version != null ? (
-                    <span className="ml-2 rounded-full bg-[#EEECFF] px-2.5 py-0.5 text-xs font-extrabold text-[#5B4EFF]">
+                    <span className="ui-badge bg-accent/12 text-accent">
                       v{importedModel.format_version}
                     </span>
                   ) : null}
-                </h2>
+                </div>
               </div>
             </div>
-            <Link
-              to="/models"
-              className="primary-button text-xs font-bold inline-flex items-center gap-1.5 rounded-full px-5 py-2.5"
-            >
-              前往模型版本库对比并发布 <ArrowRight size={14} />
+            <Link to="/models" className="ui-btn-primary w-full shrink-0 sm:w-auto">
+              <span className="truncate">前往模型版本库对比并发布</span>
+              <ArrowRight size={14} className="shrink-0" />
             </Link>
           </div>
 
-          <div className="flex flex-wrap gap-2 text-xs font-bold">
-            <span className="rounded-full bg-[#5B4EFF] px-3.5 py-1 text-white">
-              PR-AUC {readCandidateMetric(importedModel, 'pr_auc')}
-            </span>
-            <span className="rounded-full bg-white px-3.5 py-1 text-slate-800 border border-slate-200/80">
-              ROC-AUC {readCandidateMetric(importedModel, 'roc_auc')}
-            </span>
-            <span className="rounded-full bg-white px-3.5 py-1 text-slate-800 border border-slate-200/80">
-              Val Loss {readCandidateMetric(importedModel, 'loss')}
-            </span>
-            <span className="rounded-full bg-white px-3.5 py-1 text-slate-700 border border-slate-200/80">
-              阈值 {importedModel.decision_threshold.toFixed(3)}
-            </span>
-            <span className="rounded-full bg-white px-3.5 py-1 text-slate-700 border border-slate-200/80">
-              Platt T={importedModel.temperature.toFixed(2)} / b=
-              {formatSigned(
-                typeof importedModel.calibration_bias === 'number'
-                  ? importedModel.calibration_bias
-                  : typeof importedModel.metrics?.calibration_bias === 'number'
-                    ? importedModel.metrics.calibration_bias
-                    : 0,
-              )}
-            </span>
+          <dl className="flex flex-wrap gap-x-5 gap-y-2 border-t border-line pt-3 text-xs">
+            <div className="flex items-baseline gap-1.5">
+              <dt className="text-muted">PR-AUC</dt>
+              <dd className="font-mono font-semibold tabular-nums text-accent">
+                {readCandidateMetric(importedModel, 'pr_auc')}
+              </dd>
+            </div>
+            <div className="flex items-baseline gap-1.5">
+              <dt className="text-muted">ROC-AUC</dt>
+              <dd className="font-mono font-medium tabular-nums text-ink">
+                {readCandidateMetric(importedModel, 'roc_auc')}
+              </dd>
+            </div>
+            <div className="flex items-baseline gap-1.5">
+              <dt className="text-muted">Val Loss</dt>
+              <dd className="font-mono font-medium tabular-nums text-ink">
+                {readCandidateMetric(importedModel, 'loss')}
+              </dd>
+            </div>
+            <div className="flex items-baseline gap-1.5">
+              <dt className="text-muted">阈值</dt>
+              <dd className="font-mono font-medium tabular-nums text-ink">
+                {importedModel.decision_threshold.toFixed(3)}
+              </dd>
+            </div>
+            <div className="flex items-baseline gap-1.5">
+              <dt className="text-muted">Platt T / b</dt>
+              <dd className="font-mono font-medium tabular-nums text-ink">
+                T={importedModel.temperature.toFixed(2)} / b=
+                {formatSigned(
+                  typeof importedModel.calibration_bias === 'number'
+                    ? importedModel.calibration_bias
+                    : typeof importedModel.metrics?.calibration_bias === 'number'
+                      ? importedModel.metrics.calibration_bias
+                      : 0,
+                )}
+              </dd>
+            </div>
             {importedModel.metrics?.noise_filter &&
             (typeof importedModel.metrics.noise_filter.removed_count === 'number' ||
               typeof importedModel.metrics.noise_filter.suspected_count === 'number') ? (
-              <span className="rounded-full bg-[#EEECFF] px-3.5 py-1 text-[#5B4EFF] border border-[#5B4EFF]/25">
-                OOF 筛除错标{' '}
-                {importedModel.metrics.noise_filter.removed_count ??
-                  importedModel.metrics.noise_filter.suspected_count}
-              </span>
+              <div className="flex items-baseline gap-1.5">
+                <dt className="text-muted">OOF 筛除错标</dt>
+                <dd className="font-mono font-medium tabular-nums text-model">
+                  {importedModel.metrics.noise_filter.removed_count ??
+                    importedModel.metrics.noise_filter.suspected_count}
+                </dd>
+              </div>
             ) : null}
-          </div>
+          </dl>
         </section>
       ) : null}
 
-      <section className="space-y-4 pt-2">
-        <h2 className="text-lg font-extrabold text-slate-900">已保存的训练快照</h2>
-        <div className="space-y-4">
-          {snapshots.isLoading ? (
-            <>
-              {[0, 1].map((idx) => (
+      <section className="space-y-4">
+        <h2 className="text-base sm:text-lg font-semibold text-ink">已保存的训练快照</h2>
+        {snapshots.isLoading || snapshotList.length > 0 || !snapshots.isError ? (
+          <div className="ui-panel divide-y divide-line overflow-hidden">
+            {snapshots.isLoading ? (
+              [0, 1].map((idx) => (
                 <div
                   key={idx}
                   aria-busy="true"
                   aria-label="正在加载训练快照"
-                  className="glass-card p-6 flex flex-wrap items-center justify-between gap-4 animate-pulse"
+                  className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5 animate-pulse"
                 >
-                  <div className="space-y-2.5 flex-1 min-w-0">
+                  <div className="min-w-0 flex-1 space-y-2.5">
                     <div className="flex items-center gap-2.5">
-                      <div className="h-8 w-8 rounded-full bg-slate-200/85" />
-                      <div className="h-5 w-40 rounded-full bg-slate-200/90" />
-                      <div className="h-5 w-16 rounded-full bg-slate-200/75" />
+                      <div className="h-4 w-4 rounded bg-elevated" />
+                      <div className="h-4 w-40 rounded bg-elevated" />
+                      <div className="h-5 w-14 rounded bg-elevated" />
                     </div>
-                    <div className="flex gap-2">
-                      <div className="h-4 w-24 rounded bg-slate-200/75" />
-                      <div className="h-4 w-20 rounded bg-slate-200/70" />
-                      <div className="h-4 w-20 rounded bg-slate-200/70" />
+                    <div className="flex flex-wrap gap-2">
+                      <div className="h-3.5 w-24 rounded bg-elevated" />
+                      <div className="h-3.5 w-16 rounded bg-elevated" />
+                      <div className="h-3.5 w-16 rounded bg-elevated" />
                     </div>
-                    <div className="h-4 w-56 rounded bg-slate-200/65" />
+                    <div className="h-3.5 w-52 max-w-full rounded bg-elevated" />
                   </div>
-                  <div className="h-11 w-28 rounded-full bg-slate-200/80" />
+                  <div className="h-11 w-full rounded-xl bg-elevated sm:w-28" />
                 </div>
-              ))}
-            </>
-          ) : null}
+              ))
+            ) : snapshotList.length === 0 ? (
+              <div className="py-14 px-4 text-center">
+                <p className="text-sm font-medium text-ink">暂无历史训练快照</p>
+                <p className="mt-1.5 text-xs text-muted">通过日常浏览积累足够标记数据后即可导出快照。</p>
+              </div>
+            ) : (
+              snapshotList.map((snap) => {
+                const isReady = snap.status === 'ready'
+                const isFailed = snap.status === 'failed'
+                const statusMeta = SNAPSHOT_STATUS_META[snap.status] ?? {
+                  label: snap.status,
+                  className: 'bg-elevated text-muted',
+                }
+                const splits = snap.split_summary
+                  ? Object.entries(snap.split_summary).filter(([, count]) => typeof count === 'number' && count > 0)
+                  : []
+                const createdDate = parseServerTimestamp(snap.created_at)
+                const createdLabel = Number.isNaN(createdDate.getTime())
+                  ? snap.created_at
+                  : createdDate.toLocaleString('zh-CN')
 
-          {(snapshots.data ?? []).map((snap) => {
-            const isReady = snap.status === 'ready'
-            const isFailed = snap.status === 'failed'
-            const statusMeta = SNAPSHOT_STATUS_META[snap.status] ?? {
-              label: snap.status,
-              className: 'bg-slate-200/80 text-slate-700 border border-slate-300/60',
-            }
-            const splits = snap.split_summary
-              ? Object.entries(snap.split_summary).filter(([, count]) => typeof count === 'number' && count > 0)
-              : []
-            const createdDate = parseServerTimestamp(snap.created_at)
-            const createdLabel = Number.isNaN(createdDate.getTime())
-              ? snap.created_at
-              : createdDate.toLocaleString('zh-CN')
+                return (
+                  <div
+                    key={snap.id}
+                    className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-5 sm:p-5"
+                  >
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                        <span className="inline-flex min-w-0 items-center gap-2 text-sm font-medium text-ink">
+                          <Package size={15} className="shrink-0 text-accent" />
+                          <span className="break-all">快照 ID: {snap.id.slice(0, 12)}…</span>
+                        </span>
+                        <span className={`ui-badge ${statusMeta.className}`}>
+                          {statusMeta.label}
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-xs text-subtle">
+                          <Clock size={12} className="shrink-0" />
+                          {createdLabel}
+                        </span>
+                      </div>
 
-            return (
-              <div key={snap.id} className="glass-card p-6 flex flex-wrap items-center justify-between gap-4">
-                <div className="space-y-2 min-w-0 flex-1">
-                  <div className="font-extrabold text-sm text-slate-900 flex flex-wrap items-center gap-2.5">
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#5B4EFF]/15 text-[#5B4EFF]">
-                      <Package size={16} />
-                    </div>
-                    <span>快照 ID: {snap.id.slice(0, 12)}...</span>
-                    <span className={`rounded-full px-3 py-0.5 text-xs font-bold ${statusMeta.className}`}>
-                      {statusMeta.label}
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500">
-                      <Clock size={12} />
-                      {createdLabel}
-                    </span>
-                  </div>
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted">
+                        <span className="tabular-nums">共 {snap.sample_count} 样本</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="tabular-nums text-like">正向 {snap.positive_count}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="tabular-nums text-ink">负向 {snap.negative_count}</span>
+                        {splits.length > 0 ? (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            {splits.map(([splitName, count]) => (
+                              <span key={splitName} className="ui-badge bg-elevated text-muted tabular-nums">
+                                {SPLIT_LABELS[splitName] ?? splitName}: {count}
+                              </span>
+                            ))}
+                          </>
+                        ) : null}
+                      </div>
 
-                  <div className="flex flex-wrap items-center gap-2.5 text-xs text-slate-600 font-semibold">
-                    <span>共 {snap.sample_count} 样本</span>
-                    <span>·</span>
-                    <span className="text-rose-600">正向 {snap.positive_count}</span>
-                    <span>·</span>
-                    <span className="text-slate-800">负向 {snap.negative_count}</span>
-                    {splits.length > 0 ? (
-                      <>
-                        <span>·</span>
-                        {splits.map(([splitName, count]) => (
+                      {snap.manifest_hash ? (
+                        <div className="flex min-w-0 items-center gap-2">
                           <span
-                            key={splitName}
-                            className="rounded-full bg-white/85 px-2.5 py-0.5 text-[0.7rem] font-bold text-slate-700 border border-slate-200/80"
+                            className="min-w-0 flex-1 truncate font-mono text-xs text-subtle"
+                            title={snap.manifest_hash}
                           >
-                            {SPLIT_LABELS[splitName] ?? splitName}: {count}
+                            清单哈希: {snap.manifest_hash}
                           </span>
-                        ))}
-                      </>
-                    ) : null}
-                  </div>
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyHash(snap.id, snap.manifest_hash)}
+                            aria-label={`复制快照 ${snap.id.slice(0, 8)} 的清单哈希`}
+                            className="ui-btn-secondary h-9 min-h-9 shrink-0 px-2.5 text-xs"
+                          >
+                            {copiedSnapId === snap.id ? (
+                              <Check size={12} className="text-jade" />
+                            ) : (
+                              <Copy size={12} />
+                            )}
+                            {copiedSnapId === snap.id ? '已复制' : '复制'}
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
 
-                  {snap.manifest_hash ? (
-                    <div className="flex items-center gap-2 min-w-0 max-w-full pt-0.5">
-                      <span
-                        className="font-mono text-[0.7rem] text-slate-500 truncate max-w-[13rem] sm:max-w-xs md:max-w-md"
-                        title={snap.manifest_hash}
+                    {isReady ? (
+                      <a
+                        className="ui-btn-secondary w-full shrink-0 sm:w-auto"
+                        href={trainingApi.downloadUrl(snap.id)}
                       >
-                        清单哈希: {snap.manifest_hash}
-                      </span>
+                        <Download size={14} /> 下载 ZIP
+                      </a>
+                    ) : (
                       <button
                         type="button"
-                        onClick={() => void handleCopyHash(snap.id, snap.manifest_hash)}
-                        aria-label={`复制快照 ${snap.id.slice(0, 8)} 的清单哈希`}
-                        className="inline-flex items-center gap-1 shrink-0 rounded-full border border-slate-200/90 bg-white/85 px-2.5 py-1 text-[0.68rem] font-bold text-slate-700 hover:border-[#5B4EFF] hover:text-[#5B4EFF] transition-colors cursor-pointer"
+                        disabled
+                        className="ui-btn-secondary w-full shrink-0 sm:w-auto"
                       >
-                        {copiedSnapId === snap.id ? (
-                          <Check size={12} className="text-emerald-600" />
-                        ) : (
-                          <Copy size={12} />
-                        )}
-                        {copiedSnapId === snap.id ? '已复制' : '复制'}
+                        <Download size={14} /> {isFailed ? '快照构建失败' : '快照构建中...'}
                       </button>
-                    </div>
-                  ) : null}
-                </div>
-
-                {isReady ? (
-                  <a
-                    className="quiet-button min-h-11 text-xs font-bold inline-flex items-center gap-2 rounded-full px-5 py-2.5"
-                    href={trainingApi.downloadUrl(snap.id)}
-                  >
-                    <Download size={14} /> 下载 ZIP
-                  </a>
-                ) : (
-                  <button
-                    type="button"
-                    disabled
-                    className="quiet-button min-h-11 text-xs font-bold inline-flex items-center gap-2 rounded-full px-5 py-2.5 opacity-50 cursor-not-allowed"
-                  >
-                    <Download size={14} /> {isFailed ? '快照构建失败' : '快照构建中...'}
-                  </button>
-                )}
-              </div>
-            )
-          })}
-          {!snapshots.isLoading && !snapshots.isError && (snapshots.data?.length ?? 0) === 0 ? (
-            <div className="glass-card py-16 text-center text-slate-500 font-medium">
-              <p className="text-base font-bold text-slate-900">暂无历史训练快照</p>
-              <p className="mt-2 text-xs">通过日常浏览积累足够标记数据后即可导出快照。</p>
-            </div>
-          ) : null}
-        </div>
+                    )}
+                  </div>
+                )
+              })
+            )}
+          </div>
+        ) : null}
       </section>
     </div>
   )

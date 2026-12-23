@@ -237,24 +237,27 @@ export function AuthImage({
     setRetryCount((count) => count + 1)
   }
 
-  const containerStyle = aspectRatio ? { aspectRatio, ...style } : style
+  const containerStyle = aspectRatio ? { aspectRatio, ...style } : { ...style }
 
   return (
     <div
       ref={containerRef}
-      style={containerStyle}
-      className={['relative h-full w-full bg-slate-900/20', className].filter(Boolean).join(' ')}
+      style={{ containerType: 'inline-size', ...containerStyle }}
+      className={['relative h-full w-full bg-elevated/60', className].filter(Boolean).join(' ')}
     >
       {src ? (
         <img src={src} alt={alt} className={imgClassName} draggable={false} />
       ) : error ? (
-        <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 overflow-hidden px-2 py-2 text-center text-xs text-slate-300">
-          <AlertCircle size={18} className="shrink-0 text-rose-400" />
-          <span className="line-clamp-1 max-w-full text-[0.7rem] font-medium text-slate-300">{error}</span>
+        <div className="flex h-full w-full flex-col items-center justify-center gap-1 overflow-hidden px-1.5 py-1.5 text-center">
+          <AlertCircle size={16} className="shrink-0 text-danger" />
+          <span className="line-clamp-1 hidden max-w-full text-[0.7rem] font-medium text-muted @[120px]:block">
+            {error}
+          </span>
           <span
             role="button"
             tabIndex={0}
             aria-label="重试加载图片"
+            title="重试加载图片"
             onClick={(event) => {
               event.preventDefault()
               event.stopPropagation()
@@ -267,16 +270,16 @@ export function AuthImage({
                 triggerRetry()
               }
             }}
-            className="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-full border border-white/20 bg-white/15 px-2.5 py-1 text-[0.68rem] font-semibold text-white hover:bg-white/25 transition-colors select-none"
+            className="mt-0.5 inline-flex min-h-7 min-w-7 cursor-pointer items-center justify-center gap-1 rounded-md border border-line-strong bg-surface px-1.5 py-0.5 text-[11px] font-medium text-ink transition-colors hover:bg-overlay select-none"
           >
             <RotateCcw size={11} />
-            重试
+            <span className="hidden @[120px]:inline">重试</span>
           </span>
         </div>
       ) : (
         <div
-          className={`grid h-full w-full place-items-center px-3 text-center text-xs text-slate-400 ${
-            visible && loading ? 'animate-pulse bg-slate-900/25' : ''
+          className={`grid h-full w-full place-items-center px-3 text-center text-xs text-subtle ${
+            visible && loading ? 'animate-pulse bg-elevated/80' : 'bg-elevated/40'
           }`}
         >
           {visible && loading ? <span className="sr-only">正在加载图片…</span> : null}

@@ -121,31 +121,38 @@ export function ContentDetailPage() {
 
   if (detailQuery.isLoading) {
     return (
-      <div className="animate-pulse space-y-6 max-w-6xl mx-auto" aria-label="正在加载内容详情">
-        <div className="h-10 w-36 rounded-full bg-white/70" />
-        <div className="h-[52svh] sm:h-[60vh] rounded-2xl sm:rounded-3xl md:rounded-[2.25rem] bg-white/60" />
+      <div className="mx-auto max-w-5xl animate-pulse space-y-4 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] lg:pb-8" aria-label="正在加载内容详情">
+        <div className="h-11 w-32 rounded-xl bg-elevated" />
+        <div className="ui-panel overflow-hidden">
+          <div className="h-[52svh] bg-elevated/60" />
+          <div className="space-y-3 p-5">
+            <div className="h-5 w-2/3 rounded bg-elevated" />
+            <div className="h-20 w-full rounded-xl bg-elevated" />
+          </div>
+        </div>
       </div>
     )
   }
 
   if (detailQuery.isError || !current) {
     return (
-      <div className="space-y-4 max-w-xl mx-auto pt-8">
-        <button
-          type="button"
-          onClick={handleBack}
-          className="quiet-button inline-flex !min-h-9 sm:!min-h-[42px] items-center gap-1.5 sm:gap-2 rounded-full !px-3.5 sm:!px-5 !py-1.5 sm:!py-2 text-xs font-bold"
-        >
+      <div className="mx-auto max-w-xl space-y-4 pt-2 sm:pt-6">
+        <button type="button" onClick={handleBack} className="ui-btn-secondary">
           <ArrowLeft size={15} />
           <span className="sm:hidden">返回</span>
           <span className="hidden sm:inline">返回内容库</span>
         </button>
-        <div role="alert" className="rounded-3xl border border-rose-200 bg-rose-500/10 p-6 text-rose-700 font-bold shadow-2xl backdrop-blur-2xl space-y-4">
-          <p>{detailQuery.error instanceof HttpError ? detailQuery.error.detail : '资源已被移走或不存在'}</p>
+        <div
+          role="alert"
+          className="ui-panel space-y-4 border-danger/40 p-5 text-sm font-medium text-danger sm:p-6"
+        >
+          <p className="leading-relaxed break-words">
+            {detailQuery.error instanceof HttpError ? detailQuery.error.detail : '资源已被移走或不存在'}
+          </p>
           <button
             type="button"
             onClick={() => void detailQuery.refetch()}
-            className="quiet-button inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-bold"
+            className="ui-btn-secondary"
           >
             <RefreshCw size={14} /> 重新加载
           </button>
@@ -155,34 +162,33 @@ export function ContentDetailPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl pb-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:pb-12">
-      <div className="mb-3 sm:mb-6 flex items-center justify-between gap-2 border-b border-white/60 pb-3 sm:pb-5">
-        <button
-          type="button"
-          onClick={handleBack}
-          className="quiet-button shrink-0 inline-flex !min-h-9 sm:!min-h-[42px] items-center gap-1.5 sm:gap-2 rounded-full !px-3.5 sm:!px-5 !py-1.5 sm:!py-2 text-xs font-bold"
-        >
+    <div className="mx-auto max-w-5xl pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] lg:pb-8">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5 sm:mb-5">
+        <button type="button" onClick={handleBack} className="ui-btn-secondary shrink-0">
           <ArrowLeft size={15} />
           <span className="sm:hidden">返回</span>
           <span className="hidden sm:inline">返回内容库</span>
         </button>
-        <div className="flex min-w-0 items-center justify-end gap-1.5 sm:gap-2.5 text-xs font-bold">
+
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
           {(() => {
             const hasHumanStatus =
               current.current_label === 0 || current.current_label === 1 || Boolean(current.is_watched)
             return (
               <span
-                className={`${hasHumanStatus ? 'inline-flex' : 'hidden sm:inline-flex'} items-center gap-1 sm:gap-1.5 rounded-full border backdrop-blur-2xl px-2.5 sm:px-4 py-1 sm:py-1.5 shadow-xs truncate ${
+                className={`${
+                  hasHumanStatus ? 'inline-flex' : 'hidden sm:inline-flex'
+                } ui-badge max-w-full ${
                   current.current_label === 1
-                    ? 'border-rose-200 bg-rose-500/12 text-rose-700'
+                    ? 'bg-like/15 text-like'
                     : current.current_label === 0
-                      ? 'border-slate-300 bg-slate-800/10 text-slate-800'
-                      : 'border-white/90 bg-white/80 text-slate-800'
+                      ? 'bg-elevated text-ink'
+                      : 'border border-line bg-surface text-muted'
                 }`}
               >
-                <Tag size={13} className={`hidden sm:block shrink-0 ${current.current_label === 1 ? 'text-rose-500' : 'text-[#5B4EFF]'}`} />
-                <span className="hidden sm:inline">人工：</span>
-                <span>{labelText(current)}</span>
+                <Tag size={12} className="shrink-0" />
+                <span className="hidden text-subtle sm:inline">人工：</span>
+                <span className="max-w-[11rem] truncate sm:max-w-none">{labelText(current)}</span>
               </span>
             )
           })()}
@@ -197,20 +203,19 @@ export function ContentDetailPage() {
                   : `${(current.probability * 100).toFixed(0)}%`
             return (
               <span
-                className={`shrink-0 inline-flex items-center gap-1 sm:gap-1.5 rounded-full px-2.5 sm:px-4 py-1 sm:py-1.5 ${
+                className={`ui-badge max-w-full shrink-0 ${
                   current.probability == null
-                    ? 'border border-white/90 bg-white/80 backdrop-blur-2xl text-slate-600 shadow-xs'
+                    ? 'border border-line bg-surface text-muted'
                     : positive
-                      ? 'bg-[#5B4EFF] text-white shadow-[0_4px_14px_rgba(91,78,255,0.38)]'
-                      : 'border border-slate-300/80 bg-white/85 backdrop-blur-2xl text-slate-700 shadow-xs'
+                      ? 'border border-model/35 bg-model/12 text-model'
+                      : 'border border-line bg-surface text-muted'
                 }`}
               >
-                <Cpu size={13} className={`hidden sm:block shrink-0 ${positive ? 'text-white' : 'text-[#5B4EFF]'}`} />
-                <span className="sm:hidden tabular-nums">{mobileText}</span>
+                <Cpu size={12} className="shrink-0" />
+                <span className="font-mono tabular-nums sm:hidden">{mobileText}</span>
                 <span className="hidden sm:inline">
-                  {current.probability == null
-                    ? '模型建议：待预测'
-                    : `模型建议：${scoreText(current)} · ${positive ? '好看' : '低匹配'}（阈值 ${(threshold * 100).toFixed(1)}%）`}
+                  模型建议：{current.probability == null ? '待预测' : scoreText(current)}
+                  {current.probability != null ? ` · ${positive ? '好看' : '低匹配'}（阈值 ${(threshold * 100).toFixed(1)}%）` : ''}
                 </span>
               </span>
             )
@@ -239,5 +244,3 @@ export function ContentDetailPage() {
     </div>
   )
 }
-
-

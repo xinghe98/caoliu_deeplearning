@@ -11,7 +11,6 @@ import {
   HardDrive,
   RefreshCw,
   Server,
-  Settings,
   ShieldCheck,
   Terminal,
 } from 'lucide-react'
@@ -98,21 +97,21 @@ function connectionBadge(status: XunleiHealthRead) {
   if (status.reachable && status.logged_in) {
     return {
       text: '在线 · 已登录',
-      className: 'bg-emerald-500/15 text-emerald-700 border-emerald-300/80',
-      dotClass: 'bg-emerald-500',
+      className: 'bg-jade/12 text-jade',
+      dotClass: 'bg-jade',
     }
   }
   if (status.reachable && !status.logged_in) {
     return {
       text: '需前往迅雷面板扫码登录',
-      className: 'bg-amber-500/15 text-amber-800 border-amber-300/80',
-      dotClass: 'bg-amber-500',
+      className: 'bg-warn/12 text-warn',
+      dotClass: 'bg-warn',
     }
   }
   return {
     text: status.configured ? '未连接' : '未连接（尚未配置）',
-    className: 'bg-rose-500/12 text-rose-700 border-rose-200',
-    dotClass: 'bg-rose-500',
+    className: 'bg-danger/12 text-danger',
+    dotClass: 'bg-danger',
   }
 }
 
@@ -168,21 +167,17 @@ export function SettingsPage() {
   }
 
   return (
-    <div className="space-y-8 pb-16">
-      <div className="border-b border-white/60 pb-5">
-        <div className="eyebrow flex items-center gap-1.5 text-[#5B4EFF]">
-          <Settings size={13} className="text-[#5B4EFF]" />
-          SYSTEM DIAGNOSTICS
-        </div>
-        <h1 className="page-heading mt-1 text-3xl md:text-4xl font-extrabold text-slate-900">设置与系统健康</h1>
-        <p className="mt-1.5 text-sm text-slate-600 font-medium">
+    <div className="space-y-6 pb-8 sm:space-y-8">
+      <header className="border-b border-line pb-4 sm:pb-5">
+        <h1 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">设置与系统健康</h1>
+        <p className="mt-1 text-xs text-muted sm:text-sm">
           监控 FastAPI 服务连通性、NAS 迅雷远程下载状态与底层环境变量运维说明
         </p>
-      </div>
+      </header>
 
-      <section className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
         <HealthCard
-          title="Live Check Probe"
+          title="存活探针"
           subtitle="FastAPI 进程存活探针 (/health/live)"
           value={live.data?.status}
           isLoading={live.isLoading}
@@ -191,7 +186,7 @@ export function SettingsPage() {
           onRetry={() => void live.refetch()}
         />
         <HealthCard
-          title="Ready Check Probe"
+          title="就绪探针"
           subtitle="数据库与目录就绪探针 (/health/ready)"
           value={ready.data?.status}
           isLoading={ready.isLoading}
@@ -202,31 +197,26 @@ export function SettingsPage() {
       </section>
 
       {/* NAS 迅雷远程下载诊断面板 */}
-      <section className="glass-card p-6 md:p-8 space-y-6">
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200/80 pb-5">
-          <div className="space-y-1">
-            <h2 className="text-lg font-extrabold text-slate-900 flex items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#5B4EFF]/15 text-[#5B4EFF]">
-                <Download size={18} />
-              </div>
-              <span>
-                NAS 迅雷远程下载 (<code className="font-mono text-sm text-[#5B4EFF]">cnk3x/xunlei</code>)
-              </span>
+      <section className="ui-panel space-y-5 p-4 sm:p-6">
+        <div className="flex flex-col gap-3 border-b border-line pb-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0 space-y-1">
+            <h2 className="flex flex-wrap items-center gap-2 text-base font-semibold text-ink">
+              <Download size={18} className="shrink-0 text-accent" />
+              <span>NAS 迅雷远程下载</span>
+              <code className="font-mono text-xs font-normal text-subtle">cnk3x/xunlei</code>
             </h2>
-            <p className="text-xs text-slate-600 font-medium">
+            <p className="text-xs leading-relaxed text-muted">
               诊断远程容器连通性、账号登录态、默认存储容量与下载队列进度
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             {xunlei.data ? (
               (() => {
                 const badge = connectionBadge(xunlei.data)
                 return (
-                  <span
-                    className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-extrabold ${badge.className}`}
-                  >
-                    <span className={`h-2 w-2 rounded-full ${badge.dotClass}`} />
+                  <span className={`ui-badge ${badge.className}`}>
+                    <span className={`h-2 w-2 shrink-0 rounded-full ${badge.dotClass}`} />
                     {badge.text}
                   </span>
                 )
@@ -237,11 +227,11 @@ export function SettingsPage() {
               type="button"
               disabled={syncMutation.isPending || xunlei.isLoading}
               onClick={() => syncMutation.mutate()}
-              className="quiet-button inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-55"
+              className="ui-btn-secondary shrink-0 text-xs"
             >
               <RefreshCw
                 size={14}
-                className={`text-[#5B4EFF] ${syncMutation.isPending ? 'animate-spin' : ''}`}
+                className={`text-accent ${syncMutation.isPending ? 'animate-spin' : ''}`}
               />
               <span>{syncMutation.isPending ? '同步中…' : '立即同步任务状态'}</span>
             </button>
@@ -249,26 +239,26 @@ export function SettingsPage() {
         </div>
 
         {xunlei.isLoading ? (
-          <div className="animate-pulse space-y-4">
+          <div aria-busy="true" aria-label="正在加载迅雷诊断状态" className="animate-pulse space-y-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="h-18 rounded-2xl bg-white/75" />
-              <div className="h-18 rounded-2xl bg-white/75" />
+              <div className="h-16 rounded-xl bg-elevated" />
+              <div className="h-16 rounded-xl bg-elevated" />
             </div>
-            <div className="h-16 rounded-2xl bg-white/75" />
+            <div className="h-12 rounded-xl bg-elevated" />
             <div className="grid grid-cols-3 gap-3">
-              <div className="h-20 rounded-2xl bg-white/75" />
-              <div className="h-20 rounded-2xl bg-white/75" />
-              <div className="h-20 rounded-2xl bg-white/75" />
+              <div className="h-16 rounded-xl bg-elevated" />
+              <div className="h-16 rounded-xl bg-elevated" />
+              <div className="h-16 rounded-xl bg-elevated" />
             </div>
           </div>
         ) : xunlei.isError || !xunlei.data ? (
           <div
             role="alert"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-500/10 p-4 text-xs font-bold text-rose-700"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger/40 bg-danger/10 p-4 text-xs text-danger"
           >
-            <div className="flex items-center gap-2">
-              <AlertTriangle size={16} className="shrink-0 text-rose-500" />
-              <span>
+            <div className="flex min-w-0 items-center gap-2">
+              <AlertTriangle size={16} className="shrink-0" />
+              <span className="min-w-0 break-words font-medium">
                 {xunlei.error instanceof HttpError
                   ? xunlei.error.detail
                   : '无法读取迅雷诊断状态，请检查后端服务是否已启动。'}
@@ -277,7 +267,7 @@ export function SettingsPage() {
             <button
               type="button"
               onClick={() => void xunlei.refetch()}
-              className="quiet-button rounded-full px-4 py-1.5 text-xs font-bold"
+              className="ui-btn-secondary shrink-0 text-xs"
             >
               重试检测
             </button>
@@ -287,52 +277,50 @@ export function SettingsPage() {
         )}
       </section>
 
-      <section className="glass-card p-6 md:p-8 space-y-6 text-sm text-slate-600">
-        <div>
-          <h2 className="text-lg font-extrabold text-slate-900 flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#5B4EFF]/15 text-[#5B4EFF]">
-              <Server size={18} />
-            </div>
-            后端环境变量说明
+      <section className="ui-panel space-y-6 p-4 sm:p-6">
+        <div className="space-y-4">
+          <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
+            <Server size={18} className="shrink-0 text-accent" />
+            <span>后端环境变量说明</span>
           </h2>
-          <ul className="mt-4 space-y-2.5 text-xs font-semibold">
+          <ul className="divide-y divide-line border-y border-line">
             {ENV_VARS.map((item) => (
               <li
                 key={item.name}
-                className="flex flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:gap-3 rounded-2xl border border-white/90 bg-white/80 backdrop-blur-md p-3.5 shadow-xs"
+                className="flex flex-col items-start gap-1.5 py-3 sm:flex-row sm:items-baseline sm:gap-4"
               >
-                <code className="shrink-0 font-mono font-extrabold text-[#5B4EFF] bg-[#5B4EFF]/10 px-2.5 py-1 rounded-full">
+                <code className="shrink-0 font-mono text-xs font-semibold break-all text-accent">
                   {item.name}
                 </code>
-                <span className="text-slate-700 leading-relaxed">{item.description}</span>
+                <span className="min-w-0 text-xs leading-relaxed text-muted sm:text-sm">
+                  {item.description}
+                </span>
               </li>
             ))}
           </ul>
         </div>
 
-        <div>
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-            <h2 className="text-lg font-extrabold text-slate-900 flex items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#5B4EFF]/15 text-[#5B4EFF]">
-                <Terminal size={18} />
-              </div>
-              启动命令参考
+        <div className="space-y-3 border-t border-line pt-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
+              <Terminal size={18} className="shrink-0 text-accent" />
+              <span>启动命令参考</span>
             </h2>
             <button
               type="button"
               onClick={() => void handleCopyCommands()}
-              className="quiet-button inline-flex min-h-9 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold"
+              className="ui-btn-secondary shrink-0 text-xs"
             >
-              {copied ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} className="text-[#5B4EFF]" />}
+              {copied ? <Check size={14} className="text-jade" /> : <Copy size={14} className="text-accent" />}
               <span>{copied ? '已复制' : '一键复制'}</span>
             </button>
           </div>
-          <pre className="mt-4 overflow-x-auto rounded-3xl dark-card p-5 text-xs font-mono text-indigo-200 leading-relaxed shadow-xl">
+          <pre className="mt-1 max-w-full overflow-x-auto rounded-xl border border-line bg-canvas p-3.5 font-mono text-xs leading-relaxed text-ink">
             {STARTUP_COMMANDS}
           </pre>
         </div>
 
-        <p className="text-xs text-slate-500 font-medium pt-3 border-t border-slate-200/80">
+        <p className="border-t border-line pt-4 text-xs leading-relaxed text-subtle">
           注意：媒体文件为本地路径原地索引，平台内部不独立复制全量资源文件，请保持爬虫数据目录所在路径持久可读。
         </p>
       </section>
@@ -346,114 +334,126 @@ function XunleiDiagnosticContent({ status }: { status: XunleiHealthRead }) {
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-        <div className="rounded-2xl border border-white/90 bg-white/80 p-4 shadow-xs space-y-1">
-          <div className="text-[0.7rem] font-bold uppercase tracking-wider text-slate-500">
-            服务地址与版本
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-            <code className="font-mono text-xs sm:text-sm font-extrabold text-slate-900 break-all">
-              {status.url || '尚未配置 XUNLEI_URL'}
-            </code>
-            {canOpenUrl ? (
-              <a
-                href={status.url}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 rounded-full bg-[#5B4EFF]/10 px-2.5 py-1 text-[0.7rem] font-bold text-[#5B4EFF] hover:bg-[#5B4EFF] hover:text-white transition-colors"
-              >
-                打开面板 <ExternalLink size={11} />
-              </a>
+      <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="min-w-0">
+          <dt className="text-xs font-medium text-muted">服务地址与版本</dt>
+          <dd className="mt-1.5 space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <code className="block min-w-0 font-mono text-xs break-all text-ink sm:text-sm">
+                {status.url || '尚未配置 XUNLEI_URL'}
+              </code>
+              {canOpenUrl ? (
+                <a
+                  href={status.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg bg-accent/12 px-2.5 text-xs font-medium text-accent transition-colors hover:bg-accent/20"
+                >
+                  打开面板 <ExternalLink size={12} />
+                </a>
+              ) : null}
+            </div>
+            {status.version || status.runner_phase ? (
+              <p className="text-xs text-subtle">
+                {status.version ? `版本 ${status.version}` : ''}
+                {status.version && status.runner_phase ? ' · ' : ''}
+                {status.runner_phase ? `运行阶段 ${status.runner_phase}` : ''}
+              </p>
             ) : null}
-          </div>
-          {(status.version || status.runner_phase) ? (
-            <p className="text-[0.7rem] text-slate-500 font-medium">
-              {status.version ? `版本 ${status.version}` : ''}
-              {status.version && status.runner_phase ? ' · ' : ''}
-              {status.runner_phase ? `运行阶段 ${status.runner_phase}` : ''}
-            </p>
-          ) : null}
+          </dd>
         </div>
 
-        <div className="rounded-2xl border border-white/90 bg-white/80 p-4 shadow-xs space-y-1">
-          <div className="text-[0.7rem] font-bold uppercase tracking-wider text-slate-500">
-            默认下载路径
-          </div>
-          <div className="pt-0.5">
-            <code className="font-mono text-xs sm:text-sm font-extrabold text-slate-900 break-all">
+        <div className="min-w-0">
+          <dt className="text-xs font-medium text-muted">默认下载路径</dt>
+          <dd className="mt-1.5 space-y-1.5">
+            <code className="block font-mono text-xs break-all text-ink sm:text-sm">
               {status.default_download_path || '待连接迅雷读取'}
             </code>
-          </div>
-          <p className="text-[0.7rem] text-slate-500 font-medium">
-            推送任务时默认在此目录下按清洗标题创建归档文件夹
-          </p>
+            <p className="text-xs text-subtle">
+              推送任务时默认在此目录下按清洗标题创建归档文件夹
+            </p>
+          </dd>
         </div>
-      </div>
+      </dl>
 
       {/* 磁盘容量进度条 */}
-      <div className="rounded-2xl border border-white/90 bg-white/80 p-4 shadow-xs space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
-          <span className="inline-flex items-center gap-1.5 text-slate-800">
-            <HardDrive size={14} className="text-[#5B4EFF]" />
+      <div className="space-y-2.5 border-t border-line pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="inline-flex items-center gap-1.5 font-medium text-ink">
+            <HardDrive size={14} className="shrink-0 text-accent" />
             NAS 下载目录磁盘容量
           </span>
-          <span className="tabular-nums text-slate-700">
+          <span className="tabular-nums text-muted">
             {disk.totalBytes != null ? (
               <>
-                已用 <strong className="text-slate-900">{formatGB(disk.usedBytes)}</strong> / 总计{' '}
-                <strong className="text-slate-900">{formatGB(disk.totalBytes)}</strong> · 剩余{' '}
-                <strong className="text-emerald-700">{formatGB(disk.freeBytes)}</strong>
+                已用 <strong className="font-semibold text-ink">{formatGB(disk.usedBytes)}</strong> / 总计{' '}
+                <strong className="font-semibold text-ink">{formatGB(disk.totalBytes)}</strong> · 剩余{' '}
+                <strong className="font-semibold text-jade">{formatGB(disk.freeBytes)}</strong>
               </>
             ) : disk.freeBytes != null ? (
               <>
-                剩余可用 <strong className="text-emerald-700">{formatBytes(disk.freeBytes)}</strong>
+                剩余可用 <strong className="font-semibold text-jade">{formatBytes(disk.freeBytes)}</strong>
               </>
             ) : (
-              <span className="text-slate-400">连接并登录迅雷后显示磁盘空间</span>
+              <span className="text-subtle">连接并登录迅雷后显示磁盘空间</span>
             )}
           </span>
         </div>
 
-        <div className="h-2.5 overflow-hidden rounded-full bg-slate-200/75 border border-white/60">
-          {disk.usedPct != null ? (
+        {disk.usedPct != null ? (
+          <div
+            className="ui-progress"
+            role="progressbar"
+            aria-valuenow={disk.usedPct}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label="NAS 下载目录磁盘使用率"
+          >
             <div
-              className={`h-full rounded-full transition-all duration-300 ${
+              className={`ui-progress-fill ${
                 disk.usedPct >= 90
-                  ? 'bg-rose-500'
+                  ? 'bg-danger'
                   : disk.usedPct >= 75
-                    ? 'bg-amber-500'
-                    : 'bg-[#5B4EFF]'
+                    ? 'bg-warn'
+                    : 'bg-jade'
               }`}
-              style={{ width: `${disk.usedPct}%` }}
+              style={{ transform: `scaleX(${disk.usedPct / 100})` }}
             />
-          ) : disk.freeBytes != null ? (
-            <div className="h-full w-1/4 rounded-full bg-emerald-500/75" />
-          ) : null}
-        </div>
+          </div>
+        ) : disk.freeBytes != null ? (
+          <div className="ui-progress">
+            <div
+              className="ui-progress-fill bg-jade"
+              style={{ transform: 'scaleX(0.25)' }}
+            />
+          </div>
+        ) : (
+          <div className="ui-progress" />
+        )}
       </div>
 
       {/* 任务统计 */}
-      <div className="grid grid-cols-3 gap-3 sm:gap-4">
-        <div className="rounded-2xl border border-white/90 bg-white/80 p-3.5 sm:p-4 shadow-xs">
-          <div className="text-[0.68rem] sm:text-xs font-bold text-slate-500">下载中</div>
-          <div className="mt-1 text-xl sm:text-2xl font-extrabold text-[#5B4EFF] tabular-nums">
+      <div className="grid grid-cols-3 divide-x divide-line rounded-xl border border-line py-3">
+        <div className="min-w-0 px-2 text-center">
+          <div className="text-xs text-muted">下载中</div>
+          <div className="mt-1 font-mono text-xl font-semibold tabular-nums text-ink sm:text-2xl">
             {status.active_tasks_count}
           </div>
         </div>
-        <div className="rounded-2xl border border-white/90 bg-white/80 p-3.5 sm:p-4 shadow-xs">
-          <div className="text-[0.68rem] sm:text-xs font-bold text-slate-500 flex items-center gap-1">
+        <div className="min-w-0 px-2 text-center">
+          <div className="inline-flex items-center justify-center gap-1 text-xs text-muted">
             <span>已完成</span>
-            <CheckCircle2 size={12} className="text-emerald-600" />
+            <CheckCircle2 size={12} className="shrink-0 text-jade" />
           </div>
-          <div className="mt-1 text-xl sm:text-2xl font-extrabold text-emerald-700 tabular-nums">
+          <div className="mt-1 font-mono text-xl font-semibold tabular-nums text-jade sm:text-2xl">
             {status.completed_tasks_count}
           </div>
         </div>
-        <div className="rounded-2xl border border-white/90 bg-white/80 p-3.5 sm:p-4 shadow-xs">
-          <div className="text-[0.68rem] sm:text-xs font-bold text-slate-500">异常任务</div>
+        <div className="min-w-0 px-2 text-center">
+          <div className="text-xs text-muted">异常任务</div>
           <div
-            className={`mt-1 text-xl sm:text-2xl font-extrabold tabular-nums ${
-              status.error_tasks_count > 0 ? 'text-rose-600' : 'text-slate-800'
+            className={`mt-1 font-mono text-xl font-semibold tabular-nums sm:text-2xl ${
+              status.error_tasks_count > 0 ? 'text-danger' : 'text-ink'
             }`}
           >
             {status.error_tasks_count}
@@ -462,7 +462,7 @@ function XunleiDiagnosticContent({ status }: { status: XunleiHealthRead }) {
       </div>
 
       {status.detail ? (
-        <p className="rounded-2xl border border-slate-200/80 bg-white/65 px-4 py-2.5 text-xs font-medium text-slate-600 leading-relaxed">
+        <p className="text-xs leading-relaxed break-words text-muted">
           状态说明：{status.detail}
         </p>
       ) : null}
@@ -485,32 +485,30 @@ function HealthCard({ title, subtitle, value, isLoading, isError, isFetching, on
   const state: 'loading' | 'healthy' | 'error' = isLoading ? 'loading' : isHealthy ? 'healthy' : 'error'
 
   return (
-    <div className="glass-card p-6 flex items-center justify-between gap-4">
+    <div className="ui-panel flex min-w-0 items-center justify-between gap-3 p-4 sm:p-5">
       <div className="min-w-0">
-        <div className="text-xs font-bold text-slate-500 uppercase tracking-wider">{title}</div>
-        <div className="mt-0.5 text-xs font-medium text-slate-500">{subtitle}</div>
+        <div className="text-sm font-semibold text-ink">{title}</div>
+        <div className="mt-0.5 text-xs text-subtle break-words">{subtitle}</div>
 
         {state === 'loading' ? (
-          <div className="mt-2.5 text-xl font-extrabold text-slate-500 flex items-center gap-2">
-            <span>检测中…</span>
-          </div>
+          <div className="mt-2.5 text-sm font-medium text-muted">检测中…</div>
         ) : state === 'healthy' ? (
-          <div className="mt-2.5 text-2xl font-extrabold text-slate-900 flex items-center gap-2">
-            <span>{value}</span>
-            <ShieldCheck size={20} className="text-[#5B4EFF]" />
-            <span className="rounded-full bg-[#EEECFF] px-2.5 py-0.5 text-xs font-bold text-[#5B4EFF]">正常</span>
+          <div className="mt-2.5 flex flex-wrap items-center gap-2">
+            <span className="font-mono text-lg font-semibold text-ink">{value}</span>
+            <ShieldCheck size={17} className="shrink-0 text-jade" />
+            <span className="ui-badge bg-jade/12 text-jade">正常</span>
           </div>
         ) : (
-          <div className="mt-2.5 flex flex-wrap items-center gap-2.5">
-            <span className="inline-flex items-center gap-1.5 text-lg font-extrabold text-rose-600">
-              <AlertCircle size={19} className="shrink-0 text-rose-500" />
-              {value && value !== 'error' ? `异常 (${value})` : '连接异常'}
+          <div className="mt-2.5 flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 text-sm font-medium text-danger">
+              <AlertCircle size={16} className="shrink-0" />
+              <span>{value && value !== 'error' ? `异常 (${value})` : '连接异常'}</span>
             </span>
             <button
               type="button"
               onClick={onRetry}
               disabled={isFetching}
-              className="quiet-button inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold"
+              className="ui-btn-secondary h-11 px-3 text-xs"
             >
               <RefreshCw size={13} className={isFetching ? 'animate-spin' : ''} />
               重试
@@ -521,16 +519,14 @@ function HealthCard({ title, subtitle, value, isLoading, isError, isFetching, on
 
       <span
         aria-hidden="true"
-        className={`h-3.5 w-3.5 shrink-0 rounded-full ${
+        className={`h-2 w-2 shrink-0 rounded-full ${
           state === 'loading'
-            ? 'bg-slate-400 animate-pulse'
+            ? 'bg-subtle animate-pulse'
             : state === 'healthy'
-              ? 'bg-[#5B4EFF] shadow-[0_0_12px_rgba(91,78,255,0.65)]'
-              : 'bg-rose-500 shadow-[0_0_10px_rgba(244,63,94,0.45)]'
+              ? 'bg-jade'
+              : 'bg-danger'
         }`}
       />
     </div>
   )
 }
-
-

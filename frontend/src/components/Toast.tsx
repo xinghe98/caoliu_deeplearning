@@ -40,34 +40,34 @@ const TONE_STYLES: Record<
   ToastTone,
   {
     icon: typeof CheckCircle2
-    badgeClass: string
-    pillClass: string
+    iconClass: string
+    borderClass: string
     actionClass: string
   }
 > = {
   success: {
     icon: CheckCircle2,
-    badgeClass: 'bg-emerald-600 text-white',
-    pillClass: 'border-emerald-200/80 bg-white/92 shadow-[0_15px_35px_-5px_rgba(16,185,129,0.2)]',
-    actionClass: 'bg-[#5B4EFF] hover:bg-[#483AE7]',
+    iconClass: 'text-jade',
+    borderClass: 'border-line-strong',
+    actionClass: 'bg-accent text-accent-ink hover:bg-accent-hover',
   },
   error: {
     icon: AlertCircle,
-    badgeClass: 'bg-rose-600 text-white',
-    pillClass: 'border-rose-200/90 bg-white/95 shadow-[0_15px_35px_-5px_rgba(244,63,94,0.24)]',
-    actionClass: 'bg-rose-600 hover:bg-rose-700',
+    iconClass: 'text-danger',
+    borderClass: 'border-danger/50',
+    actionClass: 'bg-danger text-accent-ink',
   },
   warning: {
     icon: AlertTriangle,
-    badgeClass: 'bg-amber-500 text-white',
-    pillClass: 'border-amber-200/90 bg-white/95 shadow-[0_15px_35px_-5px_rgba(245,158,11,0.24)]',
-    actionClass: 'bg-amber-600 hover:bg-amber-700',
+    iconClass: 'text-warn',
+    borderClass: 'border-warn/45',
+    actionClass: 'bg-accent text-accent-ink hover:bg-accent-hover',
   },
   info: {
     icon: Info,
-    badgeClass: 'bg-[#5B4EFF] text-white',
-    pillClass: 'border-white/90 bg-white/90 shadow-[0_15px_35px_-5px_rgba(91,78,255,0.25)]',
-    actionClass: 'bg-[#5B4EFF] hover:bg-[#483AE7]',
+    iconClass: 'text-model',
+    borderClass: 'border-model/40',
+    actionClass: 'bg-accent text-accent-ink hover:bg-accent-hover',
   },
 }
 
@@ -112,7 +112,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     (toast: Omit<Toast, 'id'>, ttlMs = 5000) => {
       const id = createToastId()
       const resolvedTone = toast.tone ?? inferToastTone(toast.message)
-      setItems((current) => [...current, { ...toast, tone: resolvedTone, id }])
+      setItems((current) => [...current.slice(-3), { ...toast, tone: resolvedTone, id }])
       if (ttlMs > 0) {
         const timerId = window.setTimeout(() => dismiss(id), ttlMs)
         timersRef.current.set(id, timerId)
@@ -127,7 +127,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={value}>
       {children}
       <div
-        className="pointer-events-none fixed inset-x-0 bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] z-50 flex flex-col items-center gap-2.5 px-4 md:bottom-8"
+        className="pointer-events-none fixed inset-x-0 top-[max(0.75rem,env(safe-area-inset-top,0px))] z-[70] flex flex-col items-center gap-2 px-3 sm:inset-x-auto sm:right-6 sm:top-auto sm:bottom-6 sm:w-[26rem] sm:items-end sm:px-0"
         role="status"
         aria-live="polite"
       >
@@ -139,16 +139,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <div
               key={item.id}
               role={resolvedTone === 'error' ? 'alert' : undefined}
-              className={`pointer-events-auto flex max-w-md items-center gap-3 rounded-full border backdrop-blur-2xl pl-4 pr-2.5 py-2.5 text-sm transition-all animate-in fade-in slide-in-from-bottom-4 ${style.pillClass}`}
+              className={`pointer-events-auto flex w-full max-w-md items-center gap-2.5 rounded-xl border bg-elevated py-2 pr-1.5 pl-3.5 text-sm shadow-[0_12px_32px_rgba(0,0,0,0.38)] animate-in slide-in-from-top-2 ${style.borderClass}`}
             >
-              <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full shadow-xs ${style.badgeClass}`}>
-                <ToneIcon size={16} />
-              </div>
-              <span className="font-bold text-slate-900 leading-snug">{item.message}</span>
+              <ToneIcon size={18} className={`shrink-0 ${style.iconClass}`} />
+              <span className="min-w-0 flex-1 leading-snug font-medium break-words text-ink">
+                {item.message}
+              </span>
               {item.actionLabel && item.onAction ? (
                 <button
                   type="button"
-                  className={`ml-1 inline-flex min-h-8 shrink-0 items-center rounded-full px-3.5 py-1 text-xs font-bold text-white transition-colors shadow-xs cursor-pointer ${style.actionClass}`}
+                  className={`inline-flex min-h-10 shrink-0 items-center rounded-lg px-3 text-xs font-semibold transition-colors cursor-pointer ${style.actionClass}`}
                   onClick={() => {
                     item.onAction?.()
                     dismiss(item.id)
@@ -160,10 +160,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               <button
                 type="button"
                 aria-label="关闭通知"
-                className="ml-auto grid min-h-9 min-w-9 h-9 w-9 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-900 transition-colors cursor-pointer"
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-subtle transition-colors hover:bg-surface hover:text-ink cursor-pointer"
                 onClick={() => dismiss(item.id)}
               >
-                <X size={15} />
+                <X size={16} />
               </button>
             </div>
           )
@@ -178,5 +178,3 @@ export function useToast() {
   if (!ctx) throw new Error('useToast must be used within ToastProvider')
   return ctx
 }
-
-

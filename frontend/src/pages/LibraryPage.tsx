@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   Download,
   Image as ImageIcon,
-  Layers,
   RefreshCw,
   RotateCcw,
   Search,
@@ -77,42 +76,48 @@ function coverDownloadBadge(download: DownloadSummaryRead) {
   if (download.phase === 'complete') {
     return {
       text: '已下载',
-      className: 'bg-emerald-600/90 border-emerald-300/45 text-white',
+      className: 'text-jade',
       kind: 'complete' as const,
+      pct,
     }
   }
   if (download.phase === 'running') {
     return {
-      text: `下载中 ${pct}%`,
-      className: 'bg-[#5B4EFF]/90 border-white/40 text-white',
+      text: '下载中',
+      className: 'text-accent',
       kind: 'running' as const,
+      pct,
     }
   }
   if (download.phase === 'pending') {
     return {
       text: '排队中',
-      className: 'bg-slate-800/85 border-white/25 text-slate-100',
+      className: 'text-warn',
       kind: 'idle' as const,
+      pct,
     }
   }
   if (download.phase === 'paused') {
     return {
       text: '已暂停',
-      className: 'bg-slate-800/85 border-white/25 text-slate-100',
+      className: 'text-muted',
       kind: 'idle' as const,
+      pct,
     }
   }
   if (download.phase === 'error') {
     return {
       text: '下载异常',
-      className: 'bg-rose-600/90 border-rose-300/45 text-white',
+      className: 'text-danger',
       kind: 'error' as const,
+      pct,
     }
   }
   return {
     text: '任务缺失',
-    className: 'bg-slate-800/85 border-white/25 text-slate-200',
+    className: 'text-muted',
     kind: 'idle' as const,
+    pct,
   }
 }
 
@@ -284,75 +289,73 @@ export function LibraryPage() {
   }, [query.hasNextPage, query.isFetchingNextPage, query.isFetchNextPageError, query.fetchNextPage, label, debouncedSearch, items.length])
 
   return (
-    <div className="space-y-3.5 sm:space-y-7 pb-16">
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-2.5 sm:gap-4 border-b border-white/60 pb-3 sm:pb-5">
-        <div>
-          <div className="eyebrow hidden sm:flex items-center gap-1.5 text-[#5B4EFF]">
-            <Layers size={13} className="text-[#5B4EFF]" />
-            RESOURCE ARCHIVE
-          </div>
-          <h1 className="page-heading sm:mt-1 text-xl sm:text-3xl md:text-4xl font-extrabold text-slate-900">内容库</h1>
-          <p className="mt-1 hidden sm:block text-xs sm:text-sm text-slate-600 font-medium">
-            全量归档资源检索 · 人工标签、预测分与 NAS 迅雷状态筛选
-          </p>
-        </div>
-
-        <div
-          role="group"
-          aria-label="内容库标签筛选"
-          className="flex gap-1 sm:gap-1.5 rounded-full border border-white/90 bg-white/70 backdrop-blur-2xl p-1 sm:p-1.5 shadow-sm overflow-x-auto no-scrollbar scrollbar-none max-w-full"
-        >
-          {LIBRARY_TABS.map(([value, text]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={label === value}
-              onClick={() => handleTabChange(value)}
-              className={[
-                'shrink-0 min-h-8 sm:min-h-10 rounded-full px-3 sm:px-4 py-1 sm:py-1.5 text-xs font-bold transition-all duration-200 cursor-pointer',
-                label === value
-                  ? 'bg-[#5B4EFF] text-white shadow-[0_4px_14px_rgba(91,78,255,0.38)]'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/80',
-              ].join(' ')}
-            >
-              {text}
-            </button>
-          ))}
-        </div>
+    <div className="space-y-5 pb-24 sm:space-y-6">
+      <div>
+        <h1 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">内容库</h1>
+        <p className="mt-1 text-xs text-muted sm:text-sm">全量归档检索与迅雷下载状态</p>
       </div>
 
-      <div className="flex items-center gap-2 sm:gap-3">
-        <div className="relative flex-1">
-          <span className="sr-only">搜索标题</span>
-          <Search size={16} className="pointer-events-none absolute top-1/2 left-3.5 sm:left-4.5 -translate-y-1/2 text-slate-400" />
+      <div
+        role="group"
+        aria-label="内容库标签筛选"
+        className="-mx-3 flex max-w-[calc(100%+1.5rem)] gap-1 overflow-x-auto border-b border-line px-3 scrollbar-none sm:mx-0 sm:max-w-full sm:px-0"
+      >
+        {LIBRARY_TABS.map(([value, text]) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={label === value}
+            onClick={() => handleTabChange(value)}
+            className={[
+              'min-h-11 shrink-0 cursor-pointer whitespace-nowrap border-b-2 px-3 text-sm transition-colors duration-150',
+              label === value
+                ? 'border-accent font-semibold text-ink'
+                : 'border-transparent text-muted hover:text-ink',
+            ].join(' ')}
+          >
+            {text}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex items-center gap-2">
+        <div className="relative min-w-0 flex-1">
+          <label htmlFor="library-search" className="sr-only">
+            搜索标题
+          </label>
+          <Search
+            size={16}
+            className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-subtle"
+          />
           <input
+            id="library-search"
             type="search"
             value={searchInput}
             onChange={(event) => setSearchInput(event.target.value)}
             placeholder="搜索标题关键词..."
-            className="min-h-10 sm:min-h-13 w-full rounded-full border border-white/90 bg-white/80 backdrop-blur-2xl py-2 sm:py-3.5 pr-10 pl-9 sm:pl-12 text-xs sm:text-sm font-semibold text-slate-900 outline-none shadow-sm transition-all placeholder:text-slate-400 focus:border-[#5B4EFF] focus:bg-white focus:ring-4 focus:ring-[#5B4EFF]/15 [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
+            className="ui-input pr-10 pl-9 [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
           />
-          {searchInput && (
+          {searchInput ? (
             <button
               type="button"
               aria-label="清除搜索关键词"
               onClick={clearSearch}
-              className="absolute top-1/2 right-1.5 sm:right-2 -translate-y-1/2 grid h-8 w-8 sm:h-9 sm:w-9 place-items-center text-slate-400 hover:text-slate-900 rounded-full hover:bg-white transition-colors cursor-pointer"
+              className="absolute top-1/2 right-1 grid h-9 w-9 -translate-y-1/2 cursor-pointer place-items-center rounded-lg text-subtle transition-colors hover:text-ink"
             >
               <X size={16} />
             </button>
-          )}
+          ) : null}
         </div>
 
         <button
           type="button"
           disabled={syncMutation.isPending}
           onClick={() => syncMutation.mutate()}
-          className="quiet-button shrink-0 inline-flex !min-h-10 sm:!min-h-13 items-center gap-1.5 sm:gap-2 rounded-full !px-3.5 sm:!px-5 text-xs sm:text-sm font-bold disabled:cursor-not-allowed disabled:opacity-60"
+          className="ui-btn-secondary shrink-0"
         >
           <RefreshCw
             size={15}
-            className={`shrink-0 text-[#5B4EFF] ${syncMutation.isPending ? 'animate-spin' : ''}`}
+            className={`shrink-0 text-muted ${syncMutation.isPending ? 'animate-spin' : ''}`}
           />
           <span className="sm:hidden">{syncMutation.isPending ? '同步中' : '同步'}</span>
           <span className="hidden sm:inline">{syncMutation.isPending ? '同步中…' : '同步迅雷'}</span>
@@ -360,27 +363,33 @@ export function LibraryPage() {
       </div>
 
       {remaining > 0 || (total > 0 && scored < total) ? (
-        <div className="rounded-2xl sm:rounded-3xl border border-white/90 bg-white/70 backdrop-blur-2xl p-3.5 sm:p-5 shadow-xs">
-          <div className="flex items-center justify-between gap-3 text-[0.7rem] sm:text-xs font-bold text-slate-600">
-            <span className="truncate">
+        <div className="rounded-xl border border-line bg-surface p-3.5 sm:p-4">
+          <div className="flex items-center justify-between gap-3 text-xs">
+            <span className="min-w-0 truncate text-muted">
               模型{stats.data?.active_model_version ? ` (${stats.data.active_model_version})` : ''} 预测打分进度 ({scored}/{total}{remaining > 0 ? `，剩${remaining}` : ''})
             </span>
-            <span className="tabular-nums font-extrabold text-[#5B4EFF] text-xs sm:text-sm">{pct}%</span>
+            <span className="shrink-0 font-mono font-medium tabular-nums text-ink">{pct}%</span>
           </div>
-          <div className="mt-2.5 h-2 sm:h-2.5 overflow-hidden rounded-full bg-slate-200/60 border border-white/40">
-            <div className="h-full rounded-full bg-gradient-to-r from-[#6C5CE7] to-[#5B4EFF] transition-all duration-300 shadow-[0_0_12px_rgba(91,78,255,0.4)]" style={{ width: `${pct}%` }} />
+          <div className="ui-progress mt-2.5">
+            <div
+              className="ui-progress-fill bg-model"
+              style={{ transform: `scaleX(${pct / 100})` }}
+            />
           </div>
         </div>
       ) : null}
 
       {query.isLoading ? <LibrarySkeleton /> : null}
       {query.isError ? (
-        <div role="alert" className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-rose-200 bg-rose-500/10 p-6 text-sm font-bold text-rose-700 backdrop-blur-xl">
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger/40 bg-danger/10 p-4 text-sm text-danger"
+        >
           <span>内容库无法加载，请检查服务连接后重试。</span>
           <button
             type="button"
             onClick={() => void query.refetch()}
-            className="quiet-button inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold"
+            className="ui-btn-secondary shrink-0"
           >
             <RefreshCw size={14} /> 重新加载
           </button>
@@ -388,7 +397,7 @@ export function LibraryPage() {
       ) : null}
 
       {!query.isLoading && !query.isError ? (
-        <div className="grid grid-cols-2 gap-3 sm:gap-6 lg:grid-cols-4 xl:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5">
           {items.map((item) => {
             const cover = item.media[0]
             const dlBadge = item.download ? coverDownloadBadge(item.download) : null
@@ -397,18 +406,18 @@ export function LibraryPage() {
                 key={item.id}
                 to={`/library/${item.id}`}
                 state={{ fromLibrary: true }}
-                className="glass-card glass-card-interactive group block cursor-pointer overflow-hidden rounded-2xl sm:rounded-3xl"
+                className="group flex min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-surface transition-colors duration-150 hover:border-line-strong"
               >
-                <div className="aspect-[4/3] overflow-hidden bg-[#0D0C1D] relative">
+                <div className="relative aspect-[4/3] w-full overflow-hidden bg-canvas">
                   {cover ? (
                     <AuthImage
                       contentId={item.id}
                       mediaId={cover.id}
                       lazy
-                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
+                      imgClassName="h-full w-full object-cover"
                     />
                   ) : (
-                    <div className="grid h-full place-items-center text-xs text-slate-500">
+                    <div className="grid h-full w-full place-items-center text-subtle">
                       <ImageIcon size={24} />
                     </div>
                   )}
@@ -423,63 +432,81 @@ export function LibraryPage() {
                     return (
                       <div
                         title={tooltip}
-                        className={`absolute top-2 right-2 sm:top-3 sm:right-3 inline-flex items-center gap-1 rounded-full backdrop-blur-xl px-2 sm:px-3 py-0.5 text-[0.65rem] sm:text-[0.72rem] font-extrabold tabular-nums text-white ${
-                          positive
-                            ? 'bg-[#5B4EFF]/90 border border-white/45 shadow-[0_4px_14px_rgba(91,78,255,0.45)]'
-                            : 'bg-black/65 border border-white/20 shadow-lg'
-                        }`}
+                        className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-md border border-line bg-canvas/90 px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-ink"
                       >
-                        {positive ? <span className="h-1.5 w-1.5 rounded-full bg-white" /> : null}
+                        {positive ? <span className="h-1.5 w-1.5 rounded-full bg-model" /> : null}
                         {scoreText(item)}
                       </div>
                     )
                   })()}
 
                   {dlBadge && item.download ? (
-                    <div
-                      title={
-                        item.download.rename_status === 'renamed' &&
-                        item.download.renamed_files?.length
-                          ? `播放器文件名：${item.download.renamed_files[0].new_name}`
-                          : `迅雷归档：${item.download.archive_name || item.title_clean}`
-                      }
-                      className={`absolute bottom-2 left-2 sm:bottom-3 sm:left-3 inline-flex items-center gap-1 rounded-full border backdrop-blur-xl px-2 sm:px-2.5 py-0.5 text-[0.64rem] sm:text-[0.7rem] font-extrabold tabular-nums shadow-md ${dlBadge.className}`}
-                    >
-                      {dlBadge.kind === 'complete' ? (
-                        <CheckCircle2 size={11} className="shrink-0" />
-                      ) : dlBadge.kind === 'error' ? (
-                        <AlertTriangle size={11} className="shrink-0" />
-                      ) : (
-                        <Download size={11} className="shrink-0" />
-                      )}
-                      <span>{dlBadge.text}</span>
-                    </div>
+                    <>
+                      <div
+                        title={
+                          item.download.rename_status === 'renamed' &&
+                          item.download.renamed_files?.length
+                            ? `播放器文件名：${item.download.renamed_files[0].new_name}`
+                            : `迅雷归档：${item.download.archive_name || item.title_clean}`
+                        }
+                        className="absolute inset-x-2 bottom-2 flex max-w-[calc(100%-1rem)] items-center justify-between gap-1.5 overflow-hidden whitespace-nowrap rounded-md border border-line bg-canvas/92 px-2 py-1 text-[11px] font-medium"
+                      >
+                        <span className={`flex min-w-0 items-center gap-1 truncate ${dlBadge.className}`}>
+                          {dlBadge.kind === 'complete' ? (
+                            <CheckCircle2 size={11} className="shrink-0" />
+                          ) : dlBadge.kind === 'error' ? (
+                            <AlertTriangle size={11} className="shrink-0" />
+                          ) : (
+                            <Download size={11} className="shrink-0" />
+                          )}
+                          <span className="truncate">{dlBadge.text}</span>
+                        </span>
+                        {item.download.phase === 'running' || item.download.phase === 'paused' ? (
+                          <span className="shrink-0 font-mono tabular-nums text-ink">
+                            <span className="inline-block w-[3ch] text-right">{dlBadge.pct}</span>%
+                          </span>
+                        ) : null}
+                      </div>
+                      {item.download.phase === 'running' || item.download.phase === 'paused' ? (
+                        <div
+                          aria-hidden="true"
+                          className="absolute inset-x-0 bottom-0 h-0.5 overflow-hidden bg-accent/20"
+                        >
+                          <div
+                            className={`h-full w-full origin-left transition-transform duration-300 ${
+                              item.download.phase === 'paused' ? 'bg-muted' : 'bg-accent'
+                            }`}
+                            style={{ transform: `scaleX(${dlBadge.pct / 100})` }}
+                          />
+                        </div>
+                      ) : null}
+                    </>
                   ) : null}
                 </div>
 
-                <div className="space-y-1 sm:space-y-1.5 p-2.5 sm:p-3.5">
-                  <h2 className="line-clamp-2 text-xs font-bold leading-snug sm:leading-relaxed text-slate-900 group-hover:text-[#5B4EFF] transition-colors">
+                <div className="min-w-0 space-y-1 p-2.5 sm:p-3">
+                  <h2 className="line-clamp-2 break-words text-xs font-medium leading-snug text-ink transition-colors duration-150 group-hover:text-accent sm:text-sm">
                     {item.title_clean || '无标题'}
                   </h2>
-                  <div className="flex items-center justify-between gap-1 text-[0.68rem] sm:text-[0.72rem]">
-                    <span className={`font-extrabold truncate ${
+                  <p
+                    className={`truncate text-[11px] font-medium ${
                       item.current_label === 1
-                        ? 'text-rose-600'
+                        ? 'text-like'
                         : item.current_label === 0
-                        ? 'text-slate-800'
-                        : item.is_watched
-                        ? 'text-[#5B4EFF]'
-                        : 'text-slate-400'
-                    }`}>
-                      {labelText(item)}
-                    </span>
-                  </div>
+                          ? 'text-muted'
+                          : item.is_watched
+                            ? 'text-jade'
+                            : 'text-subtle'
+                    }`}
+                  >
+                    {labelText(item)}
+                  </p>
                   {labeledAtText(item.labeled_at) ? (
-                    <p className="hidden sm:block truncate text-[0.68rem] font-medium text-slate-500">
+                    <p className="truncate text-[11px] tabular-nums text-subtle">
                       {labeledAtText(item.labeled_at)}
                     </p>
                   ) : null}
-                  <p className="hidden sm:block truncate text-[0.68rem] font-medium text-slate-400">
+                  <p className="hidden truncate text-[11px] tabular-nums text-subtle sm:block">
                     {crawledAtText(item.created_at)}
                   </p>
                 </div>
@@ -491,12 +518,15 @@ export function LibraryPage() {
 
       <div ref={sentinelRef} className="flex min-h-12 items-center justify-center">
         {query.isFetchingNextPage ? (
-          <span className="inline-block h-7 w-7 animate-spin rounded-full border-3 border-[#5B4EFF]/20 border-t-[#5B4EFF]" />
+          <span
+            aria-label="正在加载更多"
+            className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-line-strong border-t-accent"
+          />
         ) : query.isFetchNextPageError ? (
           <button
             type="button"
             onClick={() => void query.fetchNextPage()}
-            className="quiet-button inline-flex items-center gap-2 rounded-full px-5 py-2 text-xs font-bold text-rose-600 border-rose-200"
+            className="ui-btn-danger"
           >
             <RefreshCw size={14} /> 加载更多失败，点击重试
           </button>
@@ -504,22 +534,22 @@ export function LibraryPage() {
       </div>
 
       {!query.isLoading && !query.isError && items.length === 0 ? (
-        <div className="mx-auto max-w-md py-14 text-center text-slate-500 font-medium">
-          <p className="text-sm sm:text-base font-bold text-slate-900">
+        <div className="mx-auto max-w-md py-14 text-center text-muted">
+          <p className="text-sm font-semibold text-ink sm:text-base">
             {debouncedSearch ? '无相符的检索结果' : '当前筛选下暂无记录'}
           </p>
-          <p className="mt-1.5 text-xs leading-relaxed">
+          <p className="mt-1.5 text-xs leading-relaxed text-muted">
             {debouncedSearch
               ? '尝试减少检索关键词，或一键重置筛选与搜索条件。'
               : label === 'unwatched_complete' || label === 'xunlei_any'
                 ? '当前没有匹配的迅雷下载记录，可点击右上方「同步迅雷」拉取最新状态，或在待筛选页按 D 推送新资源。'
                 : '可切换上方标签视图查看全部资源，或前往待筛选推荐完成标注。'}
           </p>
-          {(debouncedSearch !== '' || label !== 'all') ? (
+          {debouncedSearch !== '' || label !== 'all' ? (
             <button
               type="button"
               onClick={resetFiltersAndSearch}
-              className="quiet-button mt-5 inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-bold"
+              className="ui-btn-secondary mt-5"
             >
               <RotateCcw size={14} /> 重置筛选与搜索
             </button>
@@ -531,10 +561,10 @@ export function LibraryPage() {
         <button
           type="button"
           aria-label="回到顶部"
-          className="fixed right-4 bottom-20 md:bottom-8 z-40 grid h-11 w-11 sm:h-12 sm:w-12 cursor-pointer place-items-center rounded-full border border-white/90 bg-white/80 text-slate-900 shadow-2xl backdrop-blur-2xl transition-all duration-200 hover:scale-110 hover:border-[#5B4EFF] hover:text-[#5B4EFF]"
+          className="fixed right-4 bottom-[max(1.25rem,env(safe-area-inset-bottom,0px))] z-30 grid h-11 w-11 cursor-pointer place-items-center rounded-full border border-line-strong bg-elevated text-ink shadow-lg transition-colors hover:bg-overlay"
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
         >
-          <ArrowUp size={19} />
+          <ArrowUp size={18} />
         </button>
       ) : null}
     </div>
@@ -543,12 +573,20 @@ export function LibraryPage() {
 
 function LibrarySkeleton() {
   return (
-    <div className="grid grid-cols-2 gap-3 sm:gap-6 lg:grid-cols-4 xl:grid-cols-5" aria-label="正在加载内容库">
+    <div
+      className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5"
+      aria-label="正在加载内容库"
+    >
       {Array.from({ length: 10 }, (_, index) => (
-        <div key={index} className="animate-pulse space-y-3 rounded-2xl sm:rounded-3xl border border-white/80 bg-white/60 p-2.5 sm:p-3.5">
-          <div className="aspect-[4/3] rounded-xl sm:rounded-2xl bg-white/80" />
-          <div className="h-4 w-4/5 rounded-full bg-white/80" />
-          <div className="h-3 w-2/5 rounded-full bg-white/60" />
+        <div
+          key={index}
+          className="animate-pulse overflow-hidden rounded-xl border border-line bg-surface"
+        >
+          <div className="aspect-[4/3] w-full bg-elevated" />
+          <div className="space-y-2 p-2.5 sm:p-3">
+            <div className="h-3.5 w-4/5 rounded bg-elevated" />
+            <div className="h-3 w-2/5 rounded bg-elevated" />
+          </div>
         </div>
       ))}
     </div>

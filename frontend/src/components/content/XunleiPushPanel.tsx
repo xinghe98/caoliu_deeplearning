@@ -149,27 +149,24 @@ function XunleiModalShell({
       onClick={() => {
         if (!isBusy) onClose()
       }}
-      className="fixed inset-0 z-[48] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/55 backdrop-blur-sm animate-in fade-in duration-150"
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-canvas/80 p-0 animate-in sm:items-center sm:p-4"
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         onClick={(event) => event.stopPropagation()}
-        className="w-full sm:max-w-lg max-h-[86dvh] sm:max-h-[82vh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white/96 backdrop-blur-2xl text-slate-900 shadow-2xl border border-white/90 overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-200"
+        className="flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-line-strong bg-surface text-ink shadow-[0_24px_64px_rgba(0,0,0,0.5)] animate-in slide-in-from-bottom-4 sm:max-h-[84dvh] sm:max-w-xl sm:rounded-2xl"
       >
-        <div className="sm:hidden mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-slate-300/80" />
+        <div aria-hidden="true" className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-line-strong sm:hidden" />
 
-        <div className="px-4 py-3.5 sm:px-6 sm:py-4 border-b border-slate-200/80 flex items-center justify-between gap-3 shrink-0">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
           <div className="min-w-0">
-            <h3
-              id={titleId}
-              className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900"
-            >
+            <h3 id={titleId} className="truncate text-base font-semibold text-ink">
               推送到迅雷
             </h3>
             {freeBytes != null ? (
-              <p className="mt-0.5 text-[0.72rem] font-semibold text-slate-500 tabular-nums">
+              <p className="mt-0.5 truncate font-mono text-[11px] tabular-nums text-subtle">
                 NAS 剩余 {formatBytes(freeBytes)}
               </p>
             ) : null}
@@ -180,7 +177,7 @@ function XunleiModalShell({
             aria-label="关闭弹窗"
             disabled={isBusy}
             onClick={onClose}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+            className="ui-btn-ghost h-11 w-11 shrink-0 px-0"
           >
             <X size={18} />
           </button>
@@ -207,15 +204,15 @@ export function XunleiPushPanel({ item, onClose }: XunleiPushPanelProps) {
   if (previewQuery.isLoading) {
     return (
       <XunleiModalShell titleId={titleId} isBusy={false} onClose={onClose}>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 space-y-4" aria-live="polite">
-          <div className="flex items-center gap-2 text-xs font-semibold text-slate-600">
-            <Loader2 size={15} className="animate-spin text-[#5B4EFF]" />
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-5 sm:px-5" aria-live="polite">
+          <div className="flex items-center gap-2 text-xs font-medium text-muted">
+            <Loader2 size={15} className="animate-spin text-accent" />
             <span>正在连接 NAS 迅雷解析磁力资源…</span>
           </div>
           <div className="animate-pulse space-y-2.5">
-            <div className="h-11 w-full rounded-2xl bg-slate-100" />
-            <div className="h-14 w-full rounded-2xl bg-slate-100" />
-            <div className="h-14 w-4/5 rounded-2xl bg-slate-100" />
+            <div className="h-11 w-full rounded-xl bg-elevated" />
+            <div className="h-16 w-full rounded-xl bg-elevated" />
+            <div className="h-16 w-4/5 rounded-xl bg-elevated" />
           </div>
         </div>
       </XunleiModalShell>
@@ -229,30 +226,30 @@ export function XunleiPushPanel({ item, onClose }: XunleiPushPanelProps) {
         : '连接 NAS 迅雷预解析失败，请检查设置页迅雷服务状态'
     return (
       <XunleiModalShell titleId={titleId} isBusy={false} onClose={onClose}>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 space-y-4">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-5 sm:px-5">
           <div
             role="alert"
-            className="rounded-2xl border border-rose-200 bg-rose-50/90 p-3.5 text-xs text-rose-700 space-y-1"
+            className="space-y-1.5 rounded-xl border border-danger/40 bg-danger/10 p-3.5 text-xs text-danger"
           >
-            <div className="flex items-center gap-1.5 font-bold text-rose-800">
-              <AlertTriangle size={14} className="shrink-0 text-rose-600" />
+            <div className="flex items-center gap-1.5 font-semibold">
+              <AlertTriangle size={14} className="shrink-0" />
               <span>无法解析磁力资源</span>
             </div>
-            <p className="leading-relaxed">{errMsg}</p>
+            <p className="leading-relaxed break-words">{errMsg}</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row">
             <button
               type="button"
               onClick={() => void previewQuery.refetch()}
-              className="primary-button inline-flex flex-1 min-h-10 items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold"
+              className="ui-btn-primary flex-1 px-4 text-xs"
             >
-              <RefreshCw size={13} />
+              <RefreshCw size={14} />
               <span>重试解析</span>
             </button>
             <button
               type="button"
               onClick={onClose}
-              className="quiet-button inline-flex min-h-10 items-center justify-center px-4 py-2 text-xs font-bold"
+              className="ui-btn-secondary px-4 text-xs"
             >
               关闭
             </button>
@@ -567,26 +564,25 @@ function XunleiPreviewForm({
 
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 space-y-4">
-        {/* 1. 已下载完成任务快捷改名横幅 */}
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-5 sm:py-5">
         {activeDownload?.phase === 'complete' ? (
-          <div className="rounded-2xl border border-emerald-200/90 bg-emerald-50/75 px-3.5 py-2.5 space-y-2 text-xs">
+          <div className="space-y-2.5 rounded-xl border border-jade/35 bg-jade/10 p-3.5 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-1.5">
-                <CheckCircle2 size={14} className="shrink-0 text-emerald-600" />
-                <span className="shrink-0 font-bold text-emerald-900">已下载完成</span>
+              <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                <CheckCircle2 size={14} className="shrink-0 text-jade" />
+                <span className="shrink-0 font-semibold text-jade">已下载完成</span>
                 {isRenamed ? (
-                  <span className="truncate font-mono text-[0.7rem] text-emerald-700">
+                  <span className="min-w-0 truncate font-mono text-[11px] text-muted" title={renamedFiles[0].new_name}>
                     · {renamedFiles[0].new_name}
                     {renamedFiles.length > 1 ? ` 等${renamedFiles.length}个` : ''}
                   </span>
                 ) : activeDownload.rename_status === 'failed' ? (
-                  <span className="text-[0.7rem] font-semibold text-rose-600">· 改名未成功</span>
+                  <span className="text-[11px] font-medium text-danger">· 改名未成功</span>
                 ) : null}
               </div>
 
               {!isEditingPostRename ? (
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-2">
                   {!isRenamed ? (
                     <button
                       type="button"
@@ -599,10 +595,10 @@ function XunleiPreviewForm({
                             '',
                         )
                       }
-                      className="inline-flex min-h-7 items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-[0.7rem] font-bold text-white hover:bg-emerald-700 transition-colors cursor-pointer disabled:opacity-50"
+                      className="ui-btn-secondary px-3 text-xs"
                     >
                       <RefreshCw
-                        size={11}
+                        size={12}
                         className={renameMutation.isPending ? 'animate-spin' : ''}
                       />
                       <span>{renameMutation.isPending ? '改名中…' : '按标题重命名视频'}</span>
@@ -613,9 +609,9 @@ function XunleiPreviewForm({
                     type="button"
                     disabled={renameMutation.isPending}
                     onClick={startPostRenameEdit}
-                    className="inline-flex min-h-7 items-center gap-1 rounded-full border border-emerald-300/80 bg-white/80 px-2.5 py-1 text-[0.7rem] font-bold text-emerald-800 hover:bg-white transition-colors cursor-pointer disabled:opacity-50"
+                    className="ui-btn-secondary px-3 text-xs"
                   >
-                    <Pencil size={10} />
+                    <Pencil size={11} />
                     <span>改名</span>
                   </button>
                 </div>
@@ -623,7 +619,7 @@ function XunleiPreviewForm({
             </div>
 
             {isEditingPostRename ? (
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                 <input
                   type="text"
                   data-xunlei-subinput="true"
@@ -641,46 +637,44 @@ function XunleiPreviewForm({
                     }
                   }}
                   placeholder="输入新的视频文件名标题（自动保留原后缀）"
-                  className="min-h-8 flex-1 rounded-xl border border-emerald-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#5B4EFF]"
+                  className="ui-input min-w-0 flex-1"
                 />
-                <button
-                  type="button"
-                  disabled={renameMutation.isPending || !postRenameTitle.trim()}
-                  onClick={() => renameMutation.mutate(postRenameTitle)}
-                  className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-xl bg-emerald-600 px-2.5 py-1 text-[0.7rem] font-bold text-white hover:bg-emerald-700 transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  <Check size={12} />
-                  <span>{renameMutation.isPending ? '改名中…' : '确认'}</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={renameMutation.isPending}
-                  onClick={() => setIsEditingPostRename(false)}
-                  className="inline-flex min-h-8 shrink-0 items-center rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-[0.7rem] font-semibold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
-                >
-                  取消
-                </button>
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={renameMutation.isPending || !postRenameTitle.trim()}
+                    onClick={() => renameMutation.mutate(postRenameTitle)}
+                    className="ui-btn-primary flex-1 px-3 text-xs sm:flex-none"
+                  >
+                    <Check size={13} />
+                    <span>{renameMutation.isPending ? '改名中…' : '确认'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={renameMutation.isPending}
+                    onClick={() => setIsEditingPostRename(false)}
+                    className="ui-btn-secondary flex-1 px-3 text-xs sm:flex-none"
+                  >
+                    取消
+                  </button>
+                </div>
               </div>
             ) : null}
 
             {postRenameError ? (
-              <p role="alert" className="text-[0.7rem] font-semibold text-rose-600">
+              <p role="alert" className="text-xs font-medium break-words text-danger">
                 {postRenameError}
               </p>
             ) : null}
           </div>
         ) : activeDownload?.phase === 'error' && activeDownload.error_message ? (
-          <div className="rounded-2xl border border-rose-200 bg-rose-50/80 px-3.5 py-2 text-xs font-medium text-rose-700 truncate">
+          <div className="rounded-xl border border-danger/40 bg-danger/10 px-3.5 py-2.5 text-xs leading-relaxed break-words text-danger">
             上次下载异常：{activeDownload.error_message}
           </div>
         ) : null}
 
-        {/* 2. 保存名称 */}
         <div className="space-y-1.5">
-          <label
-            htmlFor={`archive-name-${item.id}`}
-            className="block text-xs font-bold text-slate-700"
-          >
+          <label htmlFor={`archive-name-${item.id}`} className="block text-xs font-medium text-muted">
             保存名称
           </label>
           <div className="relative flex items-center">
@@ -691,9 +685,7 @@ function XunleiPreviewForm({
               value={archiveName}
               onChange={(event) => setArchiveName(event.target.value)}
               placeholder="输入归档与视频标题名称"
-              className={`min-h-11 w-full rounded-2xl border border-slate-200/90 bg-slate-50/80 px-3.5 py-2 text-sm font-semibold text-slate-900 placeholder:text-slate-400 outline-none transition-colors focus:border-[#5B4EFF] focus:bg-white ${
-                archiveName !== defaultArchiveName ? 'pr-10' : ''
-              }`}
+              className="ui-input pr-10"
             />
             {archiveName !== defaultArchiveName ? (
               <button
@@ -701,7 +693,7 @@ function XunleiPreviewForm({
                 title="恢复默认标题"
                 aria-label="恢复默认标题"
                 onClick={() => setArchiveName(defaultArchiveName)}
-                className="absolute right-1.5 inline-flex h-8 w-8 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 transition-colors cursor-pointer"
+                className="absolute right-1.5 grid h-9 w-9 place-items-center rounded-lg text-subtle transition-colors hover:bg-elevated hover:text-ink cursor-pointer"
               >
                 <RotateCcw size={14} />
               </button>
@@ -709,22 +701,21 @@ function XunleiPreviewForm({
           </div>
         </div>
 
-        {/* 3. 文件选择 或 1行兜底说明 */}
         {preview.resolved ? (
           <div className="space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-bold text-slate-700 tabular-nums">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 text-xs">
+              <span className="min-w-0 font-medium tabular-nums text-ink">
                 已选 {selectedCount} 个文件 · {formatBytes(selectedBytes)}
               </span>
 
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 {preview.stats.main_video_count > 1 && largestVideoFile ? (
                   <button
                     type="button"
                     onClick={() =>
                       isRecommendedPreset ? selectLargestSingle() : selectRecommended()
                     }
-                    className="font-bold text-[#5B4EFF] hover:text-[#483AE7] transition-colors cursor-pointer"
+                    className="inline-flex min-h-9 items-center font-medium text-accent transition-colors hover:text-accent-hover cursor-pointer"
                   >
                     {isRecommendedPreset ? '仅最大文件' : '全选主视频'}
                   </button>
@@ -734,10 +725,10 @@ function XunleiPreviewForm({
                   <button
                     type="button"
                     onClick={() => setShowFiltered((prev) => !prev)}
-                    className={`font-semibold tabular-nums transition-colors cursor-pointer ${
+                    className={`inline-flex min-h-9 items-center tabular-nums transition-colors cursor-pointer ${
                       showFiltered
-                        ? 'text-[#5B4EFF] font-bold'
-                        : 'text-slate-500 hover:text-slate-800'
+                        ? 'font-medium text-accent'
+                        : 'text-muted hover:text-ink'
                     }`}
                   >
                     {showFiltered
@@ -749,109 +740,109 @@ function XunleiPreviewForm({
             </div>
 
             {visibleFiles.length > 0 ? (
-              <div className="max-h-56 sm:max-h-64 overflow-y-auto rounded-2xl border border-slate-200/80 bg-slate-50/70 divide-y divide-slate-200/70">
+              <div className="max-h-56 divide-y divide-line overflow-y-auto rounded-xl border border-line bg-canvas sm:max-h-64">
                 {visibleFiles.map((file) => {
                   const checked = selectedIndexes.has(file.file_index)
                   return (
                     <label
                       key={file.file_index}
-                      className={`flex items-center gap-2.5 px-3.5 py-2.5 cursor-pointer select-none transition-colors ${
-                        checked
-                          ? 'bg-[#5B4EFF]/[0.06] hover:bg-[#5B4EFF]/[0.1]'
-                          : 'hover:bg-white/80'
+                      className={`flex cursor-pointer items-start gap-3 px-3.5 py-3 transition-colors select-none ${
+                        checked ? 'bg-accent/10' : 'hover:bg-surface'
                       }`}
                     >
                       <input
                         type="checkbox"
                         checked={checked}
                         onChange={() => toggleFile(file.file_index)}
-                        className="h-4 w-4 shrink-0 rounded accent-[#5B4EFF] cursor-pointer"
+                        className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded"
                       />
 
-                      <span className="min-w-0 flex-1 text-xs sm:text-sm font-semibold text-slate-800 line-clamp-2 break-all leading-snug">
-                        {file.name}
-                      </span>
-
-                      {file.category === 'promo_or_small_video' ? (
-                        <span className="shrink-0 rounded-md bg-amber-100 px-1.5 py-0.5 text-[0.65rem] font-bold text-amber-700">
-                          小片段
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <span className="line-clamp-2 block text-xs leading-snug font-medium break-all text-ink sm:text-sm">
+                          {file.name}
                         </span>
-                      ) : file.category === 'junk' ? (
-                        <span className="shrink-0 rounded-md bg-slate-200/80 px-1.5 py-0.5 text-[0.65rem] font-bold text-slate-600">
-                          杂项
-                        </span>
-                      ) : null}
-
-                      <span className="shrink-0 font-mono text-[0.72rem] font-semibold text-slate-500 tabular-nums">
-                        {formatBytes(file.file_size)}
-                      </span>
+                        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                          <span className="font-mono font-medium tabular-nums text-subtle">
+                            {formatBytes(file.file_size)}
+                          </span>
+                          {file.category === 'promo_or_small_video' ? (
+                            <span className="rounded bg-warn/15 px-1.5 py-0.5 text-[10px] font-medium text-warn">
+                              小片段
+                            </span>
+                          ) : file.category === 'junk' ? (
+                            <span className="rounded bg-elevated px-1.5 py-0.5 text-[10px] font-medium text-muted">
+                              杂项
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
                     </label>
                   )
                 })}
               </div>
             ) : (
-              <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-3 text-xs text-slate-500">
+              <div className="rounded-xl border border-line bg-canvas px-3.5 py-3 text-xs leading-relaxed text-muted">
                 未匹配到默认主视频，可点击右上角显示已过滤文件手动勾选。
               </div>
             )}
           </div>
         ) : (
-          <div className="flex items-center gap-2 rounded-2xl border border-amber-200/80 bg-amber-50/75 px-3.5 py-2.5 text-xs font-medium text-amber-800">
-            <AlertTriangle size={14} className="shrink-0 text-amber-600" />
-            <span className="line-clamp-2">
+          <div className="flex items-start gap-2 rounded-xl border border-warn/35 bg-warn/10 px-3.5 py-3 text-xs text-warn">
+            <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+            <span className="leading-relaxed">
               暂未命中磁力元数据缓存，将直接推送整条磁力至迅雷后台寻源下载。
             </span>
           </div>
         )}
 
-        {/* 4. 折叠「更多设置」（默认收起） */}
         <div className="space-y-2">
           <button
             type="button"
             aria-expanded={moreOpen}
             onClick={() => setMoreOpen((prev) => !prev)}
-            className="flex w-full items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/60 px-3.5 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-100/80 transition-colors cursor-pointer"
+            className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl border border-line bg-canvas px-3.5 text-xs font-medium text-ink transition-colors hover:bg-elevated cursor-pointer"
           >
-            <span>更多设置</span>
-            <span className="inline-flex items-center gap-1.5 font-medium text-slate-500">
-              <span>{moreSummary}</span>
-              {moreOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+            <span className="shrink-0">更多设置</span>
+            <span className="flex min-w-0 items-center gap-1.5 font-normal text-subtle">
+              <span className="truncate">{moreSummary}</span>
+              {moreOpen ? (
+                <ChevronUp size={14} className="shrink-0" />
+              ) : (
+                <ChevronDown size={14} className="shrink-0" />
+              )}
             </span>
           </button>
 
           {moreOpen ? (
-            <div className="rounded-2xl border border-slate-200/80 bg-slate-50/55 p-3.5 space-y-2.5 text-xs">
-              <label className="flex items-center gap-2.5 font-semibold text-slate-700 cursor-pointer select-none">
+            <div className="space-y-3 rounded-xl border border-line bg-canvas p-3.5 text-xs">
+              <label className="flex min-h-9 cursor-pointer items-center gap-2.5 font-medium text-ink select-none">
                 <input
                   type="checkbox"
                   checked={renameVideos}
                   onChange={(event) => setRenameVideos(event.target.checked)}
-                  className="h-4 w-4 shrink-0 rounded accent-[#5B4EFF] cursor-pointer"
+                  className="h-4 w-4 shrink-0 cursor-pointer rounded"
                 />
                 <span>下载后自动重命名视频</span>
               </label>
 
-              <label className="flex items-center gap-2.5 font-semibold text-slate-700 cursor-pointer select-none">
+              <label className="flex min-h-9 cursor-pointer items-center gap-2.5 font-medium text-ink select-none">
                 <input
                   type="checkbox"
                   checked={createSubfolder}
                   onChange={(event) => setCreateSubfolder(event.target.checked)}
-                  className="h-4 w-4 shrink-0 rounded accent-[#5B4EFF] cursor-pointer"
+                  className="h-4 w-4 shrink-0 cursor-pointer rounded"
                 />
                 <span>新建同名归档文件夹</span>
               </label>
 
-              <p
-                className="truncate font-mono text-[0.7rem] text-slate-500"
-                title={`${normalizedBasePath}${createSubfolder ? `${effectiveArchiveName}/` : ''}`}
-              >
+              <p className="font-mono text-[11px] leading-relaxed break-all text-subtle">
                 路径：{normalizedBasePath}
                 {createSubfolder ? `${effectiveArchiveName}/` : ''}
               </p>
 
               {renameVideos && preview.resolved && selectedRenameTargets.pool.length > 0 ? (
-                <div className="pt-2 border-t border-slate-200/70 space-y-1.5">
-                  <p className="text-[0.7rem] font-bold text-slate-500">单集文件名微调</p>
+                <div className="space-y-2 border-t border-line pt-3">
+                  <p className="text-[11px] font-medium text-subtle">单集文件名微调</p>
                   {selectedRenameTargets.pool.map((file) => {
                     const computedTarget =
                       selectedRenameTargets.finalMap.get(file.file_index) ?? ''
@@ -860,7 +851,7 @@ function XunleiPreviewForm({
                     const hasCustomValue = Boolean(customFileNames[file.file_index]?.trim())
 
                     return isEditingCustom ? (
-                      <div key={file.file_index} className="flex items-center gap-1.5">
+                      <div key={file.file_index} className="flex flex-col gap-2 sm:flex-row sm:items-center">
                         <input
                           type="text"
                           data-xunlei-subinput="true"
@@ -884,51 +875,53 @@ function XunleiPreviewForm({
                           }}
                           placeholder={autoTarget}
                           aria-label={`自定义 ${file.name} 的目标文件名`}
-                          className="min-h-8 flex-1 rounded-xl border border-slate-300 bg-white px-2.5 py-1 text-[0.72rem] font-semibold text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#5B4EFF]"
+                          className="ui-input min-w-0 flex-1"
                         />
-                        <button
-                          type="button"
-                          onClick={() => closeCustomEditor(file.file_index)}
-                          className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-xl bg-[#5B4EFF] px-2.5 py-1 text-[0.7rem] font-bold text-white hover:bg-[#483AE7] transition-colors cursor-pointer"
-                        >
-                          <Check size={11} />
-                          <span>确定</span>
-                        </button>
-                        {hasCustomValue ? (
+                        <div className="flex shrink-0 items-center gap-2">
                           <button
                             type="button"
-                            onClick={() => resetCustomFileName(file.file_index)}
-                            className="inline-flex min-h-8 shrink-0 items-center rounded-xl border border-slate-200 bg-white px-2 py-1 text-[0.7rem] font-semibold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                            onClick={() => closeCustomEditor(file.file_index)}
+                            className="ui-btn-primary flex-1 px-3 text-xs sm:flex-none"
                           >
-                            恢复
+                            <Check size={12} />
+                            <span>确定</span>
                           </button>
-                        ) : null}
+                          {hasCustomValue ? (
+                            <button
+                              type="button"
+                              onClick={() => resetCustomFileName(file.file_index)}
+                              className="ui-btn-secondary flex-1 px-3 text-xs sm:flex-none"
+                            >
+                              恢复
+                            </button>
+                          ) : null}
+                        </div>
                       </div>
                     ) : (
                       <div
                         key={file.file_index}
-                        className="flex items-center justify-between gap-2 text-[0.72rem]"
+                        className="flex items-center justify-between gap-2 py-0.5 text-xs"
                       >
                         <code
-                          className="min-w-0 flex-1 truncate font-mono font-semibold text-slate-700"
+                          className="min-w-0 flex-1 truncate font-mono text-muted"
                           title={computedTarget}
                         >
                           {computedTarget}
                         </code>
-                        <div className="flex shrink-0 items-center gap-2">
+                        <div className="flex shrink-0 items-center gap-3">
                           <button
                             type="button"
                             onClick={() => openCustomEditor(file.file_index)}
-                            className="inline-flex items-center gap-1 text-[0.68rem] font-bold text-[#5B4EFF] hover:text-[#483AE7] cursor-pointer"
+                            className="inline-flex min-h-9 items-center gap-1 font-medium text-accent hover:text-accent-hover cursor-pointer"
                           >
-                            <Pencil size={10} />
+                            <Pencil size={11} />
                             <span>微调</span>
                           </button>
                           {hasCustomValue ? (
                             <button
                               type="button"
                               onClick={() => resetCustomFileName(file.file_index)}
-                              className="text-[0.68rem] font-semibold text-slate-400 hover:text-slate-700 cursor-pointer"
+                              className="inline-flex min-h-9 items-center text-subtle hover:text-ink cursor-pointer"
                             >
                               恢复
                             </button>
@@ -943,36 +936,34 @@ function XunleiPreviewForm({
           ) : null}
         </div>
 
-        {/* 5. 已有任务确认 */}
         {needsDuplicateConfirm ? (
-          <label className="flex items-center gap-2.5 rounded-2xl border border-amber-200/90 bg-amber-50/80 px-3.5 py-2.5 text-xs font-semibold text-amber-900 cursor-pointer select-none">
+          <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-warn/35 bg-warn/10 px-3.5 py-3 text-xs font-medium text-warn select-none">
             <input
               type="checkbox"
               checked={allowDuplicate}
               onChange={(event) => setAllowDuplicate(event.target.checked)}
-              className="h-4 w-4 shrink-0 rounded accent-[#5B4EFF] cursor-pointer"
+              className="h-4 w-4 shrink-0 cursor-pointer rounded"
             />
-            <span className="truncate">已有下载记录，仍重新推送</span>
+            <span className="leading-snug">已有下载记录，仍重新推送</span>
           </label>
         ) : null}
 
         {submitError ? (
           <p
             role="alert"
-            className="rounded-2xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-bold text-rose-600"
+            className="rounded-xl border border-danger/40 bg-danger/10 px-3.5 py-2.5 text-xs font-medium break-words text-danger"
           >
             {submitError}
           </p>
         ) : null}
       </div>
 
-      {/* Sticky Footer */}
-      <div className="shrink-0 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4 border-t border-slate-200/80 bg-white/95">
+      <div className="shrink-0 border-t border-line bg-surface px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] sm:px-5 sm:py-4">
         <button
           type="button"
           disabled={!canSubmit}
           onClick={() => downloadMutation.mutate()}
-          className="primary-button inline-flex w-full min-h-11 items-center justify-center gap-2 px-5 py-2.5 text-sm font-bold tabular-nums disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:transform-none"
+          className="ui-btn-primary w-full px-5 text-sm font-semibold tabular-nums"
         >
           <Download size={16} className="shrink-0" />
           <span>
